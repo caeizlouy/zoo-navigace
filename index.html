@@ -74,6 +74,12 @@
   #uzobsah #pridatuz { background: var(--zelena); color: #fff; margin: 8px 0; }
   #uzobsah .moje { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 0; }
   #uzobsah a { display: inline-block; padding: 8px 0; color: #174ea6; font-weight: 600; }
+  #mista .misto { position: absolute; width: var(--vel, 28px); height: var(--vel, 28px); margin: calc(var(--vel, 28px) / -2) 0 0 calc(var(--vel, 28px) / -2); pointer-events: none; transform: rotate(var(--proti, 0deg)); filter: drop-shadow(0 1px 3px rgba(0, 0, 0, .5)); }
+  #mista .misto svg, #rychle button svg { display: block; width: 100%; height: 100%; }
+  #rychle { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; }
+  #rychle > span { color: #5f6670; font-size: 14px; }
+  #rychle button { display: inline-flex; align-items: center; gap: 6px; box-shadow: none; background: #eef3ee; min-height: 40px; min-width: 0; padding: 7px 12px; border-radius: 20px; font-size: 15px; }
+  #rychle button i { width: 22px; height: 22px; flex: none; }
   #zdroj { position: fixed; left: calc(10px + env(safe-area-inset-left)); bottom: calc(8px + env(safe-area-inset-bottom)); font-size: 11px; color: #444; background: rgba(255, 255, 255, .8); padding: 2px 6px; border-radius: 6px; max-width: 45vw; }
 </style>
 </head>
@@ -84,6 +90,7 @@
   <svg id="uzavrene" aria-hidden="true"></svg>
   <svg id="trasa" aria-hidden="true"><polyline stroke="#fff" stroke-width="9"/><polyline stroke="#1a73e8" stroke-width="5"/></svg>
   <div id="cilznacka"></div>
+  <div id="mista"></div>
   <div id="znacky"></div>
   <div id="presnost"></div>
   <div id="smer"></div>
@@ -112,9 +119,10 @@
 </div>
 <div id="vyber" hidden>
   <div class="radek">
-    <input id="hledat" type="search" placeholder="Zvíře, pavilon, občerstvení…" aria-label="Hledat cíl" autocomplete="off">
+    <input id="hledat" type="search" placeholder="Zvíře, pavilon, WC, sváča point…" aria-label="Hledat cíl" autocomplete="off">
     <button id="zavrit" type="button">Zavřít</button>
   </div>
+  <div id="rychle"><span>Nejbližší:</span></div>
   <div id="seznam"></div>
 </div>
 <div id="uzavirkypanel" hidden>
@@ -171,6 +179,8 @@ function kresli() {
   trasaSvg.style.transform = uzavreneSvg.style.transform = plan.style.transform;
   cilZnacka.style.display = cil ? 'block' : 'none';
   if (cil) { cilZnacka.style.left = pohled.x + cil.x * pohled.m + 'px'; cilZnacka.style.top = pohled.y + cil.y * pohled.m + 'px'; }
+  mista.style.setProperty('--vel', pohled.m < 0.35 ? '20px' : '28px'); // na celém plánu menší značky
+  for (const z of mista.children) { z.style.left = pohled.x + z.dataset.x * pohled.m + 'px'; z.style.top = pohled.y + z.dataset.y * pohled.m + 'px'; }
   for (const z of znacky.children) { z.style.left = pohled.x + z.dataset.x * pohled.m + 'px'; z.style.top = pohled.y + z.dataset.y * pohled.m + 'px'; }
   if (!poloha) return;
   const sx = pohled.x + poloha.x * pohled.m, sy = pohled.y + poloha.y * pohled.m;
@@ -363,6 +373,7 @@ function nactiNavigaci() {
       uzly = postavSit(sit);
       for (const u of uzly) { const b = naPlan(u.lat, u.lon, P); u.x = b.x; u.y = b.y; }
       cile = seznamCilu.map((c, i) => ({ ...c, i, hledani: bezDiakritiky(c.n) }));
+      kresliMista();
       obnovUzavirky();
     })();
     nacitani.catch(() => { nacitani = null; });
@@ -372,15 +383,72 @@ function nactiNavigaci() {
 
 function vypisCile() {
   const co = bezDiakritiky(hledat.value.trim());
-  const nalezene = cile.filter((c) => !co || c.hledani.includes(co));
+  const nalezene = cile.filter((c) => (!jenDruhy || jenDruhy.includes(c.d)) && (!co || c.hledani.includes(co)));
   if (co) nalezene.sort((a, b) => b.hledani.startsWith(co) - a.hledani.startsWith(co));
   if (!nalezene.length) { const p = document.createElement('p'); p.textContent = 'Nic takového v seznamu není.'; return seznam.replaceChildren(p); }
   seznam.replaceChildren(...nalezene.map((c) => {
     const b = document.createElement('button');
     b.type = 'button'; b.dataset.i = c.i; b.textContent = c.n;
-    const druh = document.createElement('small'); druh.textContent = c.d; b.append(druh);
+    const druh = document.createElement('small'); druh.textContent = c.d + (c.o ? ' · ' + c.o : ''); b.append(druh);
     return b;
   }));
+}
+
+// ---------- sváča pointy a volby „nejbližší“ ----------
+// Sváča point je místo k posezení s vlastním jídlem (přístřešek, piknikový stůl, piknikové místo podle OpenStreetMap).
+// V plánku jsou vidět stále: oranžový stůl je nekrytý, zelený stůl pod střechou krytý. Ťuknutí na značku k němu vede.
+const stul = (barva, kresba) => `<svg viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="12.5" fill="${barva}" stroke="#fff" stroke-width="2"/><g fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${kresba}</g></svg>`;
+const IKONY = {
+  'sváča point': stul('#e8710a', '<path d="M8 11.5h12M6 16h16M11 11.5l-2.5 8.5M17 11.5l2.5 8.5"/>'),
+  'sváča point krytý': stul('#1d6b3a', '<path d="M6 11l8-5.5 8 5.5"/><path d="M9.5 14.5h9M7.5 18h13M11.5 14.5l-1.5 6M16.5 14.5l1.5 6"/>'),
+};
+const RYCHLE = [
+  ['Sváča point', ['sváča point', 'sváča point krytý'], IKONY['sváča point']],
+  ['Krytý sváča point', ['sváča point krytý'], IKONY['sváča point krytý']],
+  ['WC', ['toalety']], ['Pitná voda', ['pitná voda']], ['Občerstvení', ['občerstvení']], ['Hřiště', ['hřiště']],
+];
+let jenDruhy = null;   // výběr cíle zúžený na druhy, když chybí poloha
+
+function kresliMista() {
+  mista.replaceChildren(...cile.filter((c) => IKONY[c.d]).map((c) => {
+    const d = document.createElement('div'), b = naPlan(c.p[0], c.p[1], P);
+    d.className = 'misto'; d.innerHTML = IKONY[c.d];
+    d.dataset.x = b.x; d.dataset.y = b.y; d.dataset.i = c.i;
+    return d;
+  }));
+  kresli();
+}
+
+// Nejbližší cíl daného druhu po síti cest; bez polohy nabídne seznam toho druhu.
+function nejblizsi(druhy) {
+  if (!poloha) {
+    jenDruhy = druhy; hledat.value = '';
+    vypisCile();
+    const p = document.createElement('p'); p.textContent = 'Polohu zatím neznám, vyber ze seznamu.';
+    return seznam.prepend(p);
+  }
+  const start = nejblizsiUzel(uzly, poloha.lat, poloha.lon, zakazane);
+  const odStartu = odCile(uzly, start.index, zakazane).metry;
+  let nej = null, nejM = Infinity, vzduchem = null, vzduchemM = Infinity;
+  const ja = naMetry(poloha.lat, poloha.lon);
+  for (const c of cile) {
+    if (!druhy.includes(c.d)) continue;
+    const u = nejblizsiUzel(uzly, c.p[0], c.p[1]), m = odStartu[u.index] + u.metry;
+    if (m < nejM) { nejM = m; nej = c; }
+    const b = naMetry(c.p[0], c.p[1]), primo = Math.hypot(b.e - ja.e, b.s - ja.s);
+    if (primo < vzduchemM) { vzduchemM = primo; vzduchem = c; }
+  }
+  vyber.hidden = true;
+  nastavCil(nej || vzduchem);
+}
+
+for (const [popisek, druhy, ikona] of RYCHLE) {
+  const b = document.createElement('button');
+  b.type = 'button';
+  if (ikona) { const i = document.createElement('i'); i.innerHTML = ikona; b.append(i); }
+  b.append(popisek);
+  b.addEventListener('click', () => { if (cile) nejblizsi(druhy); });
+  el('rychle').append(b);
 }
 
 // Trasa od polohy k cíli po síti cest; bez polohy jen značka cíle.
@@ -433,7 +501,7 @@ function nastavCil(c) {
 // ---------- uzavírky ----------
 // Dvojí zdroj: opis oznámení z webu zoo (data/uzavirky.json, jen k zobrazení)
 // a místa, která si návštěvník označí sám (v paměti telefonu; trasa se jim vyhne).
-const znacky = el('znacky'), uzPanel = el('uzavirkypanel'), uzObsah = el('uzobsah');
+const mista = el('mista'), znacky = el('znacky'), uzPanel = el('uzavirkypanel'), uzObsah = el('uzobsah');
 const KLIC = 'zoo-navigace-uzavirky';
 const K_CESTE = 25; // ťuknutí dál než 25 m od cesty se za uzavírku nebere
 let oficialni = null;
@@ -578,7 +646,12 @@ okno.addEventListener('pointerup', (e) => {
   if (!oznacuji) {
     for (const z of znacky.children) {
       const r = z.getBoundingClientRect();
-      if (e.clientX >= r.left - 6 && e.clientX <= r.right + 6 && e.clientY >= r.top - 6 && e.clientY <= r.bottom + 6) { ukazUzavirku(z); break; }
+      if (e.clientX >= r.left - 6 && e.clientX <= r.right + 6 && e.clientY >= r.top - 6 && e.clientY <= r.bottom + 6) return ukazUzavirku(z);
+    }
+    // Ťuknutí na sváča point k němu rovnou vede.
+    for (const z of mista.children) {
+      const r = z.getBoundingClientRect();
+      if (Math.hypot(e.clientX - (r.left + r.right) / 2, e.clientY - (r.top + r.bottom) / 2) <= 20) return nastavCil(cile[Number(z.dataset.i)]);
     }
     return;
   }
@@ -605,6 +678,7 @@ okno.addEventListener('pointerup', (e) => {
 el('kam').addEventListener('click', async () => {
   if (planChybi) return;
   vyber.hidden = false;
+  jenDruhy = null;
   if (!cile) { const p = document.createElement('p'); p.textContent = 'Načítám seznam cílů…'; seznam.replaceChildren(p); }
   try {
     await nactiNavigaci();
@@ -615,7 +689,7 @@ el('kam').addEventListener('click', async () => {
     seznam.replaceChildren(p);
   }
 });
-hledat.addEventListener('input', () => { if (cile) vypisCile(); });
+hledat.addEventListener('input', () => { jenDruhy = null; if (cile) vypisCile(); });
 el('zavrit').addEventListener('click', () => { vyber.hidden = true; });
 el('zrusit').addEventListener('click', () => nastavCil(null));
 seznam.addEventListener('click', (e) => {
