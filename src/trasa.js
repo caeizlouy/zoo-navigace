@@ -84,13 +84,39 @@ export function usekCesty(uzly, a, b) {
   return [...jdi(b, a).reverse(), ...jdi(a, b)];
 }
 
+// Největší souvislá část sítě při daných zákazech (zakazane = { uzly: Set, hrany: Set } nebo null).
+// Vrací Uint8Array: 1 = uzel do ní patří. Uzel uprostřed schodiště nebo uzavřeného úseku do ní nepatří.
+export function hlavniSit(uzly, zakazane = null) {
+  const cast = new Int32Array(uzly.length).fill(-1);
+  let nej = -1, nejPocet = 0;
+  for (let i = 0; i < uzly.length; i++) {
+    if (cast[i] !== -1 || (zakazane && zakazane.uzly.has(i))) continue;
+    const zasobnik = [i];
+    let pocet = 0;
+    cast[i] = i;
+    while (zasobnik.length) {
+      const u = zasobnik.pop();
+      pocet++;
+      for (const [v] of uzly[u].sousede) {
+        if (cast[v] !== -1 || (zakazane && (zakazane.uzly.has(v) || zakazane.hrany.has(klicHrany(u, v, uzly.length))))) continue;
+        cast[v] = i;
+        zasobnik.push(v);
+      }
+    }
+    if (pocet > nejPocet) { nejPocet = pocet; nej = i; }
+  }
+  return Uint8Array.from(cast, (c) => (c === nej ? 1 : 0));
+}
+
 // Nejbližší uzel sítě k bodu. Vrací { index, metry }.
 // zakazane = { uzly: Set, hrany: Set } nebo null; zakázané uzly přeskočí.
-export function nejblizsiUzel(uzly, lat, lon, zakazane = null) {
+// jen = Uint8Array z hlavniSit nebo null; bere jen uzly, které v ní mají 1.
+export function nejblizsiUzel(uzly, lat, lon, zakazane = null, jen = null) {
   const m = naMetry(lat, lon);
   let index = -1, nej = Infinity;
   for (let i = 0; i < uzly.length; i++) {
     if (zakazane && zakazane.uzly.has(i)) continue;
+    if (jen && !jen[i]) continue;
     const d = (uzly[i].e - m.e) ** 2 + (uzly[i].s - m.s) ** 2;
     if (d < nej) { nej = d; index = i; }
   }
