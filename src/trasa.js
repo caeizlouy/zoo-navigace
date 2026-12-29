@@ -41,12 +41,52 @@ export function postavSit(cary) {
   return uzly;
 }
 
-// Nejbližší uzel sítě k bodu. Vrací { index, metry }. Uzly v množině zakazane přeskočí.
+// Klíč hrany mezi uzly a, b v síti o n uzlech; na pořadí uzlů nezáleží.
+export const klicHrany = (a, b, n) => (a < b ? a * n + b : b * n + a);
+
+// Nejbližší místo na cestě k bodu v metrech: kolmý průmět na nejbližší úsek sítě.
+// Vrací { a, b, e, s, metry }; a, b jsou uzly úseku, e, s průmět.
+export function nejblizsiMisto(uzly, e, s) {
+  let nej = { a: -1, b: -1, e, s, metry: Infinity };
+  for (let a = 0; a < uzly.length; a++) {
+    const A = uzly[a];
+    for (const [b] of A.sousede) {
+      if (b < a) continue;
+      const B = uzly[b], dx = B.e - A.e, dy = B.s - A.s, d2 = dx * dx + dy * dy;
+      const t = d2 ? Math.min(1, Math.max(0, ((e - A.e) * dx + (s - A.s) * dy) / d2)) : 0;
+      const pe = A.e + t * dx, ps = A.s + t * dy, metry = Math.hypot(e - pe, s - ps);
+      if (metry < nej.metry) nej = { a, b, e: pe, s: ps, metry };
+    }
+  }
+  return nej;
+}
+
+// Celý úsek cesty, na kterém leží hrana a–b: od křižovatky (nebo slepého konce) ke křižovatce.
+// Vrací uzly úseku v pořadí, včetně obou krajních.
+export function usekCesty(uzly, a, b) {
+  const jdi = (odkud, kam) => {
+    const cesta = [], videno = new Set([odkud]);
+    let pred = odkud, u = kam;
+    for (;;) {
+      cesta.push(u);
+      if (uzly[u].sousede.length !== 2 || videno.has(u)) break;
+      videno.add(u);
+      const dal = uzly[u].sousede.find(([v]) => v !== pred);
+      if (!dal) break;
+      pred = u; u = dal[0];
+    }
+    return cesta;
+  };
+  return [...jdi(b, a).reverse(), ...jdi(a, b)];
+}
+
+// Nejbližší uzel sítě k bodu. Vrací { index, metry }.
+// zakazane = { uzly: Set, hrany: Set } nebo null; zakázané uzly přeskočí.
 export function nejblizsiUzel(uzly, lat, lon, zakazane = null) {
   const m = naMetry(lat, lon);
   let index = -1, nej = Infinity;
   for (let i = 0; i < uzly.length; i++) {
-    if (zakazane && zakazane.has(i)) continue;
+    if (zakazane && zakazane.uzly.has(i)) continue;
     const d = (uzly[i].e - m.e) ** 2 + (uzly[i].s - m.s) ** 2;
     if (d < nej) { nej = d; index = i; }
   }
@@ -55,7 +95,7 @@ export function nejblizsiUzel(uzly, lat, lon, zakazane = null) {
 
 // Vzdálenosti po síti od cíle ke všem uzlům (Dijkstra s binární haldou).
 // Vrací { metry: Float64Array, dalsi: Int32Array }; dalsi[i] je uzel o krok blíž k cíli.
-// Přes uzly v množině zakazane trasa nevede.
+// Přes zakázané uzly a hrany (zakazane = { uzly: Set, hrany: Set }) trasa nevede.
 export function odCile(uzly, cil, zakazane = null) {
   const metry = new Float64Array(uzly.length).fill(Infinity);
   const dalsi = new Int32Array(uzly.length).fill(-1);
@@ -79,7 +119,7 @@ export function odCile(uzly, cil, zakazane = null) {
     if (halda.length) { halda[0] = posledni; dolu(0); }
     if (d > metry[u]) continue;
     for (const [v, delka] of uzly[u].sousede) {
-      if (zakazane && zakazane.has(v)) continue;
+      if (zakazane && (zakazane.uzly.has(v) || zakazane.hrany.has(klicHrany(u, v, uzly.length)))) continue;
       const nove = d + delka;
       if (nove < metry[v]) { metry[v] = nove; dalsi[v] = u; halda.push([nove, v]); nahoru(halda.length - 1); }
     }
