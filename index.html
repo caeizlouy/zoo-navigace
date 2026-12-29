@@ -269,21 +269,16 @@ function kresliTrasu() {
     } else text = 'cestu k němu v datech nemám, cíl je na plánu červeně';
   } else text = 'trasa se ukáže, až budu znát tvou polohu v zoo';
   cil.body = body;
+  // Start trasy pro Mapy.cz je poloha z GPS; bez ní se otevře jen plánovač s cílem.
+  const start = poloha ? `&start=${poloha.lon.toFixed(5)},${poloha.lat.toFixed(5)}` : '';
+  el('domapy').href = `https://mapy.com/fnc/v1/route?mapset=outdoor${start}&end=${cil.lon},${cil.lat}&routeType=foot_fast${start ? '&navigate=true' : ''}`;
+  // První trasa k novému cíli zapne sledování, plán pak jede s polohou.
+  if (body.length && cil.cekaNaPolohu) { cil.cekaNaPolohu = false; nastavSledovani(true); priblizit = true; }
   const nazev = document.createElement('strong'); nazev.textContent = '→ ' + cil.nazev;
   kciliText.replaceChildren(nazev, ' · ' + text);
   const retez = body.map((b) => b[0].toFixed(1) + ',' + b[1].toFixed(1)).join(' ');
   for (const cara of trasaSvg.children) cara.setAttribute('points', retez);
   trasaSvg.style.display = body.length ? 'block' : 'none';
-}
-
-function ukazCelouTrasu() {
-  const body = cil.body.length ? cil.body : [[cil.x, cil.y]];
-  const xs = body.map((b) => b[0]), ys = body.map((b) => b[1]);
-  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
-  const m = body.length < 2 ? Math.max(pohled.m, 0.6)
-    : Math.min(1.5, Math.max(mMin(), Math.min(innerWidth / (x1 - x0 + 1), (innerHeight - 300) / (y1 - y0 + 1)) * 0.8));
-  nastavSledovani(false);
-  vystred((x0 + x1) / 2, (y0 + y1) / 2, m);
 }
 
 function nastavCil(c) {
@@ -295,13 +290,16 @@ function nastavCil(c) {
   }
   const b = naPlan(c.p[0], c.p[1], P);
   const u = nejblizsiUzel(uzly, c.p[0], c.p[1]);
-  cil = { nazev: c.n, x: b.x, y: b.y, uzel: u.index, odSite: u.metry, vysledek: odCile(uzly, u.index), body: [] };
-  // Odkazy do mapových aplikací nesou jen souřadnice cíle, start si aplikace vezme z telefonu.
-  el('domapy').href = `https://mapy.com/fnc/v1/route?mapset=outdoor&end=${c.p[1]},${c.p[0]}&routeType=foot_fast&navigate=true`;
+  cil = { nazev: c.n, lat: c.p[0], lon: c.p[1], x: b.x, y: b.y, uzel: u.index, odSite: u.metry, vysledek: odCile(uzly, u.index), body: [], cekaNaPolohu: true };
+  // Google Maps dostanou jen cíl, start si vezmou z telefonu. Odkaz pro Mapy.cz skládá kresliTrasu.
   el('dogoogle').href = `https://www.google.com/maps/dir/?api=1&destination=${c.p[0]},${c.p[1]}&travelmode=walking&dir_action=navigate`;
   kcili.hidden = false;
   kresliTrasu();
-  ukazCelouTrasu();
+  if (cil.body.length) return naPolohu();
+  // Bez polohy ukaž cíl a polohu si vyžádej.
+  nastavSledovani(false);
+  vystred(cil.x, cil.y, Math.max(pohled.m, 0.6));
+  if (!q.has('lat')) spustGps();
 }
 
 el('kam').addEventListener('click', async () => {
@@ -400,7 +398,11 @@ if (!plan.naturalWidth) {
     priblizit = true;
     novaPoloha(Number(q.get('lat')), Number(q.get('lon')), Number(q.get('presnost') || 8), q.has('smer') ? Number(q.get('smer')) : null);
   } else if (hlidac == null && !stav.classList.contains('chyba')) {
-    napis('Ťukni na <strong>Kde jsem</strong> a povol přístup k poloze.');
+    // Poloha se vyžádá hned po načtení, bez ťuknutí.
+    nastavSledovani(true);
+    priblizit = true;
+    spustGps();
+    if (hlidac == null) nastavSledovani(false);
   }
   if (q.has('cil')) {
     // Cíl rovnou z adresy: index.html?cil=zirafa

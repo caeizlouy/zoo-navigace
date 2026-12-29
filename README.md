@@ -4,4 +4,4 @@ Neoficiální osobní pomůcka: stránka pro mobil, která ukáže polohu z GPS 
 
 - Plán je dílo Zoo Praha. Tento repozitář ho neobsahuje, stránka si ho načítá z webu zoo.
 - Převod GPS na místo v plánu, síť cest a seznam cílů jsou odvozené z dat © přispěvatelů OpenStreetMap (licence ODbL).
-- Poloha z GPS se zpracovává jen v prohlížeči a nikam se neodesílá. Tlačítka Mapy.cz a Google Maps předají aplikaci jen souřadnice cíle.
+- Poloha z GPS se zpracovává jen v prohlížeči a nikam se neodesílá. Výjimka: tlačítko Mapy.cz předá aplikaci Mapy.cz souřadnice cíle a aktuální polohu jako start trasy. Tlačítko Google Maps předá jen souřadnice cíle.
