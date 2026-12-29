@@ -14,6 +14,7 @@
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; overflow: hidden; background: #e9ecef; font: 16px/1.35 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #1b1f23; overscroll-behavior: none; }
   #okno { position: fixed; inset: 0; touch-action: none; overflow: hidden; cursor: grab; }
+  #svet { position: absolute; inset: 0; transform-origin: 50% 50%; }
   #plan { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; max-width: none; user-select: none; -webkit-user-drag: none; }
   #presnost { position: absolute; border-radius: 50%; background: rgba(26, 115, 232, .16); pointer-events: none; display: none; }
   #tecka { position: absolute; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50%; background: var(--modra); border: 3px solid #fff; box-shadow: 0 1px 6px rgba(0, 0, 0, .5); pointer-events: none; display: none; }
@@ -30,6 +31,8 @@
   button:focus-visible { outline: 3px solid var(--modra); outline-offset: 2px; }
   #kdejsem { background: var(--zelena); color: #fff; }
   #kdejsem.sleduje { background: var(--modra); }
+  #natacet.sleduje { background: var(--modra); color: #fff; }
+  .dvojice { display: flex; gap: 10px; }
   #trasa { position: absolute; left: 0; top: 0; transform-origin: 0 0; pointer-events: none; overflow: visible; display: none; }
   #trasa polyline { fill: none; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
   #cilznacka { position: absolute; width: 26px; height: 26px; margin: -13px 0 0 -13px; border-radius: 50%; background: #d93025; border: 4px solid #fff; box-shadow: 0 1px 6px rgba(0, 0, 0, .5); pointer-events: none; display: none; }
@@ -46,8 +49,15 @@
   #seznam button { display: block; width: 100%; text-align: left; box-shadow: none; border-radius: 10px; padding: 12px 10px; min-height: 48px; font-weight: 500; }
   #seznam button small { display: block; color: #5f6670; font-weight: 400; }
   #seznam p { color: #5f6670; padding: 12px 10px; margin: 0; }
-  #znacky .uzavirka { position: absolute; width: 26px; height: 26px; margin: -13px 0 0 -13px; border-radius: 7px; background: #b3261e; color: #fff; font: 700 20px/26px system-ui, sans-serif; text-align: center; box-shadow: 0 1px 5px rgba(0, 0, 0, .5); pointer-events: none; }
-  #znacky .uzavirka.moje { background: #1b1f23; }
+  #znacky .uzavirka { position: absolute; display: flex; align-items: center; gap: 5px; margin: -16px 0 0 -16px; pointer-events: none; transform: rotate(var(--proti, 0deg)); transform-origin: 16px 16px; }
+  #znacky .uzavirka i { flex: none; width: 32px; height: 32px; border-radius: 9px; border: 2px solid #fff; background: #b3261e; color: #fff; font: normal 700 22px/28px system-ui, sans-serif; text-align: center; box-shadow: 0 1px 6px rgba(0, 0, 0, .55); }
+  #znacky .uzavirka span { background: #fff; color: #8a1c0b; font-size: 13px; font-weight: 650; padding: 3px 8px; border-radius: 8px; box-shadow: 0 1px 5px rgba(0, 0, 0, .35); white-space: nowrap; }
+  #znacky .uzavirka.moje i { background: #1b1f23; }
+  #znacky .uzavirka.moje span { color: #1b1f23; }
+  #uzdetail { padding: 10px 14px; border-radius: 12px; background: #fff3f0; color: #5c1408; box-shadow: 0 1px 8px rgba(0, 0, 0, .25); font-size: 15px; display: flex; gap: 10px; align-items: flex-start; }
+  #uzdetail[hidden] { display: none; }
+  #uzdetail span { flex: 1; }
+  #uzdetail button { min-height: 40px; min-width: 0; padding: 8px 12px; border-radius: 10px; font-size: 14px; box-shadow: none; background: #fff; }
   #uzavirkypanel { position: fixed; inset: 0; z-index: 10; background: #fff; display: flex; flex-direction: column; padding: calc(10px + env(safe-area-inset-top)) calc(14px + env(safe-area-inset-right)) env(safe-area-inset-bottom) calc(14px + env(safe-area-inset-left)); }
   #uzavirkypanel[hidden] { display: none; }
   #uzavirkypanel .radek { display: flex; align-items: center; justify-content: space-between; font-size: 20px; }
@@ -67,6 +77,7 @@
 </head>
 <body>
 <div id="okno">
+  <div id="svet">
   <img id="plan" alt="Orientační plán Zoo Praha" draggable="false">
   <svg id="trasa" aria-hidden="true"><polyline stroke="#fff" stroke-width="9"/><polyline stroke="#1a73e8" stroke-width="5"/></svg>
   <div id="cilznacka"></div>
@@ -74,6 +85,7 @@
   <div id="presnost"></div>
   <div id="smer"></div>
   <div id="tecka"></div>
+  </div>
 </div>
 <div id="nahore">
   <div id="stav" role="status" aria-live="polite">Načítám plán…</div>
@@ -83,10 +95,14 @@
     <a id="dogoogle" target="_blank" rel="noopener">Google Maps</a>
     <button id="zrusit" type="button">Zrušit cíl</button>
   </div>
+  <div id="uzdetail" hidden><span id="uzdetailtext"></span><button id="zavritdetail" type="button">Zavřít</button></div>
 </div>
 <div id="ovladani">
-  <button id="plus" aria-label="Přiblížit">+</button>
-  <button id="minus" aria-label="Oddálit">−</button>
+  <div class="dvojice">
+    <button id="minus" aria-label="Oddálit">−</button>
+    <button id="plus" aria-label="Přiblížit">+</button>
+  </div>
+  <button id="natacet">Natáčet mapu</button>
   <button id="uzavirky">Uzavírky</button>
   <button id="kam">Najít cíl</button>
   <button id="kdejsem">Kde jsem</button>
@@ -136,6 +152,10 @@ const trasaSvg = el('trasa'), cilZnacka = el('cilznacka');
 trasaSvg.setAttribute('viewBox', `0 0 ${data.sirka} ${data.vyska}`);
 trasaSvg.setAttribute('width', data.sirka); trasaSvg.setAttribute('height', data.vyska);
 let sleduje = false;
+let natacet = false;    // mapa se natáčí podle kompasu telefonu
+let kompas = null;      // kam telefon míří, stupně od severu po směru hodin
+let uhel = 0;           // o kolik je mapa právě pootočená
+const svet = el('svet');
 let priblizit = false;  // první poloha po ťuknutí na „Kde jsem“ plán přiblíží, další už měřítko nemění
 let planChybi = false;  // obrázek plánu se nenačetl
 let planJiny = false;   // obrázek má jiný rozměr, než pro jaký platí převod
@@ -157,14 +177,16 @@ function kresli() {
   presnost.style.display = r > 14 ? 'block' : 'none';
   presnost.style.left = sx - r + 'px'; presnost.style.top = sy - r + 'px';
   presnost.style.width = presnost.style.height = 2 * r + 'px';
-  if (poloha.smer != null) {
+  const kam = natacet && kompas != null ? kompas : poloha.smer;
+  if (kam != null) {
     smer.style.display = 'block';
     smer.style.left = sx + 'px'; smer.style.top = sy + 'px';
-    smer.style.transform = `rotate(${poloha.smer + SEVER}deg)`;
+    smer.style.transform = `rotate(${kam + SEVER}deg)`;
   } else smer.style.display = 'none';
 }
 
 function zvetsi(kolikrat, kolemX = innerWidth / 2, kolemY = innerHeight / 2) {
+  if (Math.abs(uhel) > 0.5) { kolemX = innerWidth / 2; kolemY = innerHeight / 2; } // natočená mapa se zvětšuje kolem středu
   const nove = Math.min(M_MAX, Math.max(mMin(), pohled.m * kolikrat));
   const k = nove / pohled.m;
   pohled.x = kolemX - (kolemX - pohled.x) * k;
@@ -214,6 +236,55 @@ function nastavSledovani(ano) {
   kdejsem.textContent = ano ? 'Sleduji polohu' : 'Kde jsem';
 }
 
+// ---------- natáčení mapy podle kompasu ----------
+// Natáčí se jen při sledování polohy: poloha je uprostřed obrazovky a mapa se točí kolem ní.
+const natacetBtn = el('natacet');
+function naKompas(e) {
+  let h = null;
+  if (typeof e.webkitCompassHeading === 'number') h = e.webkitCompassHeading;       // iPhone
+  else if (e.absolute && typeof e.alpha === 'number') h = 360 - e.alpha;            // Android
+  if (h == null || Number.isNaN(h)) return;
+  const prvni = kompas == null;
+  kompas = (h + (screen.orientation?.angle || 0) + 360) % 360;
+  if (prvni) kresli();
+}
+let smycka = false;
+function otacej() {
+  const kam = natacet && sleduje && kompas != null ? -(kompas + SEVER) : 0;
+  const rozdil = ((kam - uhel + 540) % 360) - 180;
+  uhel = Math.abs(rozdil) < 0.1 ? kam : uhel + rozdil * 0.18;
+  uhel = ((uhel + 540) % 360) - 180;
+  svet.style.transform = uhel ? `rotate(${uhel.toFixed(2)}deg)` : '';
+  okno.style.setProperty('--proti', `${(-uhel).toFixed(2)}deg`);
+  if (natacet && kompas != null) smer.style.transform = `rotate(${kompas + SEVER}deg)`;
+  if (natacet || uhel !== 0) requestAnimationFrame(otacej); else smycka = false;
+}
+function spustOtaceni() { if (!smycka) { smycka = true; requestAnimationFrame(otacej); } }
+function nastavNataceni(ano) {
+  natacet = ano;
+  natacetBtn.classList.toggle('sleduje', ano);
+  natacetBtn.textContent = ano ? 'Natáčím mapu' : 'Natáčet mapu';
+  for (const typ of ['deviceorientationabsolute', 'deviceorientation']) window[ano ? 'addEventListener' : 'removeEventListener'](typ, naKompas);
+  if (!ano) kompas = null;
+  spustOtaceni();
+  kresli();
+}
+natacetBtn.addEventListener('click', async () => {
+  if (natacet) return nastavNataceni(false);
+  try {
+    if (typeof DeviceOrientationEvent === 'undefined') throw new Error('bez kompasu');
+    // iPhone se na přístup ke kompasu ptá a dotaz musí přijít přímo z ťuknutí.
+    if (typeof DeviceOrientationEvent.requestPermission === 'function' && (await DeviceOrientationEvent.requestPermission()) !== 'granted') throw new Error('zakázáno');
+  } catch {
+    return napis('Mapu natáčet neumím, telefon nedal přístup ke kompasu (Pohyb a orientace).', true);
+  }
+  nastavNataceni(true);
+  nastavSledovani(true);
+  priblizit = true;
+  if (poloha) naPolohu();
+  if (!q.has('lat')) spustGps();
+  setTimeout(() => { if (natacet && kompas == null) napis('Telefon neposílá směr kompasu, mapa zůstává severem nahoru.', true); }, 4000);
+});
 function napis(html, chyba = false) { stav.innerHTML = html; stav.classList.toggle('chyba', chyba); }
 
 // Vystředí plán na polohu. Uprostřed gesta prsty pohledem nehýbe.
@@ -353,13 +424,14 @@ function prepocitejZakazane() {
 function obnovUzavirky() {
   prepocitejZakazane();
   const body = [];
-  for (const u of oficialni?.polozky || []) if (u.p && plati(u)) body.push({ p: u.p, trida: 'zoo', n: u.n });
-  for (const m of moje) body.push({ p: [m.lat, m.lon], trida: 'moje', n: 'Moje uzavírka' });
+  (oficialni?.polozky || []).forEach((u, i) => { if (u.p && plati(u)) body.push({ p: u.p, trida: 'zoo', popisek: 'Zavřeno · ' + (u.k || u.n), i }); });
+  moje.forEach((m, i) => body.push({ p: [m.lat, m.lon], trida: 'moje', popisek: 'Moje uzavírka', i }));
   znacky.replaceChildren(...body.map((b) => {
-    const d = document.createElement('div');
+    const d = document.createElement('div'), krizek = document.createElement('i'), popisek = document.createElement('span');
     const xy = naPlan(b.p[0], b.p[1], P);
-    d.className = 'uzavirka ' + b.trida; d.textContent = '×'; d.title = b.n;
-    d.dataset.x = xy.x; d.dataset.y = xy.y;
+    krizek.textContent = '×'; popisek.textContent = b.popisek;
+    d.className = 'uzavirka ' + b.trida; d.append(krizek, popisek);
+    d.dataset.x = xy.x; d.dataset.y = xy.y; d.dataset.i = b.i;
     return d;
   }));
   if (cil && uzly) { cil.vysledek = odCile(uzly, cil.uzel, zakazane); kresliTrasu(); }
@@ -419,8 +491,34 @@ uzObsah.addEventListener('click', (e) => {
 // Ťuknutí do plánu v režimu označování přidá uzavírku.
 let tuk = null;
 okno.addEventListener('pointerdown', (e) => { tuk = prsty.size === 1 ? { x: e.clientX, y: e.clientY } : null; });
+// Ťuknutí na značku ukáže, co o uzavírce píše zoo.
+function ukazUzavirku(znacka) {
+  const i = Number(znacka.dataset.i);
+  const nazev = document.createElement('strong');
+  let text;
+  if (znacka.classList.contains('moje')) {
+    nazev.textContent = 'Moje uzavírka';
+    text = ` · označena ${new Date(moje[i].cas).toLocaleString('cs-CZ', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' })}. Trasa se jí vyhne, smažeš ji v seznamu Uzavírky.`;
+  } else {
+    const u = oficialni.polozky[i];
+    const [r, m, d] = oficialni.precteno.split('-').map(Number);
+    nazev.textContent = 'Zavřeno: ' + u.n;
+    text = ` · „${u.t}“ (web zoo, opsáno ${d}. ${m}. ${r})`;
+  }
+  el('uzdetailtext').replaceChildren(nazev, text);
+  el('uzdetail').hidden = false;
+}
+el('zavritdetail').addEventListener('click', () => { el('uzdetail').hidden = true; });
+
 okno.addEventListener('pointerup', (e) => {
-  if (!oznacuji || !tuk || Math.hypot(e.clientX - tuk.x, e.clientY - tuk.y) > 10) return;
+  if (!tuk || Math.hypot(e.clientX - tuk.x, e.clientY - tuk.y) > 10) return;
+  if (!oznacuji) {
+    for (const z of znacky.children) {
+      const r = z.getBoundingClientRect();
+      if (e.clientX >= r.left - 6 && e.clientX <= r.right + 6 && e.clientY >= r.top - 6 && e.clientY <= r.bottom + 6) { ukazUzavirku(z); break; }
+    }
+    return;
+  }
   oznacuji = false;
   const g = zPlanu((e.clientX - pohled.x) / pohled.m, (e.clientY - pohled.y) / pohled.m, P);
   moje.push({ lat: Number(g.lat.toFixed(6)), lon: Number(g.lon.toFixed(6)), cas: Date.now() });
@@ -530,6 +628,13 @@ if (!plan.naturalWidth) {
     priblizit = true;
     spustGps();
     if (hlidac == null) nastavSledovani(false);
+  }
+  if (q.has('kompas')) {
+    // Zkouška natáčení bez telefonu: index.html?lat=…&lon=…&kompas=90
+    nastavNataceni(true);
+    for (const typ of ['deviceorientationabsolute', 'deviceorientation']) window.removeEventListener(typ, naKompas);
+    kompas = Number(q.get('kompas'));
+    kresli();
   }
   if (q.has('cil')) {
     // Cíl rovnou z adresy: index.html?cil=zirafa

@@ -2,10 +2,10 @@
   "precteno": "2026-12-29",
   "zdroj": "https://www.zoopraha.cz/navsteva/oteviraci-doba#Uzavirky",
   "polozky": [
-    { "n": "Expozice člunozobců afrických", "t": "Od 3. prosince do května 2027 probíhá rekonstrukce expozice člunozobců afrických v Ptačích mokřadech, ptáci budou po dobu jejího trvání umístěni v zázemí.", "p": [50.116925, 14.401629] },
-    { "n": "Expozice lachtanů", "t": "Každý týden v pátek je z důvodu čištění bazénu uzavřena expozice lachtanů. V případě, že je v pátek státní svátek, čištění provádíme již ve čtvrtek.", "p": [50.116017, 14.41065], "dny": [5] },
-    { "n": "Dětská tramvajka", "t": "Dětská tramvajka je dočasně mimo provoz.", "p": [50.115915, 14.406496] },
-    { "n": "Severní vchod", "t": "Listopad, prosinec: O víkendech a svátcích jsou všechny vchody otevřeny do 15.30. Ve všední dny je severní vchod uzavřen", "p": [50.118779, 14.408964], "dny": [1, 2, 3, 4, 5], "mesice": [1, 2, 3, 10, 11, 12] },
+    { "n": "Expozice člunozobců afrických", "k": "Člunozobci", "t": "Od 3. prosince do května 2027 probíhá rekonstrukce expozice člunozobců afrických v Ptačích mokřadech, ptáci budou po dobu jejího trvání umístěni v zázemí.", "p": [50.116925, 14.401629] },
+    { "n": "Expozice lachtanů", "k": "Lachtani", "t": "Každý týden v pátek je z důvodu čištění bazénu uzavřena expozice lachtanů. V případě, že je v pátek státní svátek, čištění provádíme již ve čtvrtek.", "p": [50.116017, 14.41065], "dny": [5] },
+    { "n": "Dětská tramvajka", "k": "Dětská tramvajka", "t": "Dětská tramvajka je dočasně mimo provoz.", "p": [50.115915, 14.406496] },
+    { "n": "Severní vchod", "k": "Severní vchod", "t": "Listopad, prosinec: O víkendech a svátcích jsou všechny vchody otevřeny do 15.30. Ve všední dny je severní vchod uzavřen", "p": [50.118779, 14.408964], "dny": [1, 2, 3, 4, 5], "mesice": [1, 2, 3, 10, 11, 12] },
     { "n": "Cesta kolem vinice mezi spodní a horní částí zoo", "t": "Cesta spojující spodní a horní část zoo vedoucí kolem vinice je v provozu za příznivých klimatických podmínek.", "podle": "podle počasí" }
   ]
 }
