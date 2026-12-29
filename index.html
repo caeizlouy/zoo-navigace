@@ -9,6 +9,13 @@
 <meta name="apple-mobile-web-app-title" content="Zoo navigace">
 <meta name="theme-color" content="#1f5c3a">
 <meta name="robots" content="noindex">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="ikony/ikona-192.png">
+<link rel="apple-touch-icon" href="ikony/ikona-180.png">
+<meta name="theme-color" content="#1d6b3a">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Zoo navigace">
 <style>
   :root { --zelena: #1f5c3a; --modra: #1a73e8; }
   * { box-sizing: border-box; }
@@ -80,6 +87,19 @@
   #rychle > span { color: #5f6670; font-size: 14px; }
   #rychle button { display: inline-flex; align-items: center; gap: 6px; box-shadow: none; background: #eef3ee; min-height: 40px; min-width: 0; padding: 7px 12px; border-radius: 20px; font-size: 15px; }
   #rychle button i { width: 22px; height: 22px; flex: none; }
+  #sdilet { position: fixed; left: calc(10px + env(safe-area-inset-left)); bottom: calc(52px + env(safe-area-inset-bottom)); min-height: 40px; min-width: 0; padding: 8px 14px; border-radius: 20px; font-size: 15px; }
+  #sdiletpanel { position: fixed; inset: 0; z-index: 10; background: #fff; display: flex; flex-direction: column; padding: calc(10px + env(safe-area-inset-top)) calc(14px + env(safe-area-inset-right)) env(safe-area-inset-bottom) calc(14px + env(safe-area-inset-left)); }
+  #sdiletpanel[hidden] { display: none; }
+  #sdiletpanel .radek { display: flex; align-items: center; justify-content: space-between; font-size: 20px; }
+  #sdiletpanel button { box-shadow: none; background: #eceff2; min-height: 44px; padding: 10px 14px; }
+  #sdiletobsah { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; text-align: center; }
+  #sdiletobsah #qr { width: min(70vw, 300px); margin: 14px auto 6px; }
+  #sdiletobsah #qr svg { display: block; width: 100%; height: auto; }
+  #sdiletobsah #adresa { font-size: 14px; color: #5f6670; word-break: break-all; margin: 0 0 12px; }
+  #sdiletobsah #poslat { background: var(--zelena); color: #fff; }
+  #sdiletobsah h2 { font-size: 17px; margin: 22px 0 6px; text-align: left; }
+  #sdiletobsah ol { text-align: left; margin: 0; padding-left: 22px; }
+  #sdiletobsah li { margin: 4px 0; }
   #zdroj { position: fixed; left: calc(10px + env(safe-area-inset-left)); bottom: calc(8px + env(safe-area-inset-bottom)); font-size: 11px; color: #444; background: rgba(255, 255, 255, .8); padding: 2px 6px; border-radius: 6px; max-width: 45vw; }
 </style>
 </head>
@@ -129,10 +149,26 @@
   <div class="radek"><strong>Uzavírky</strong><button id="zavrituz" type="button">Zavřít</button></div>
   <div id="uzobsah"></div>
 </div>
+<button id="sdilet" type="button">Sdílet</button>
+<div id="sdiletpanel" hidden>
+  <div class="radek"><strong>Sdílet Zoo navigaci</strong><button id="zavritsdilet" type="button">Zavřít</button></div>
+  <div id="sdiletobsah">
+    <div id="qr"></div>
+    <p id="adresa"></p>
+    <button id="poslat" type="button">Poslat odkaz</button>
+    <h2>Druhý telefon</h2>
+    <ol>
+      <li>Namiř na QR kód foťák druhého telefonu a otevři odkaz. Nebo odkaz pošli tlačítkem výše.</li>
+      <li>iPhone: v Safari ťukni na sdílení (Share) a vyber přidání na plochu (Add to Home Screen).</li>
+      <li>Android: v Chromu otevři nabídku vpravo od adresy a vyber instalaci (Install).</li>
+    </ol>
+  </div>
+</div>
 <div id="zdroj">Neoficiální pomůcka · plán © Zoo Praha · souřadnice © přispěvatelé OpenStreetMap</div>
 
 <script type="module">
 import { naPlan, zPlanu, naMetry, zMetru, metruNaPixel, natoceniSeveru } from './src/geo.js';
+import { qrSvg } from './src/qr.js';
 import { postavSit, nejblizsiUzel, nejblizsiMisto, usekCesty, klicHrany, odCile, trasaOd } from './src/trasa.js';
 
 const el = (id) => document.getElementById(id);
@@ -697,6 +733,25 @@ seznam.addEventListener('click', (e) => {
   if (!b) return;
   vyber.hidden = true;
   nastavCil(cile[Number(b.dataset.i)]);
+});
+
+// ---------- sdílení ----------
+const ADRESA = location.origin + location.pathname.replace(/index\.html$/, '');
+el('sdilet').addEventListener('click', () => {
+  el('adresa').textContent = ADRESA;
+  try { el('qr').innerHTML = qrSvg(ADRESA); } catch { el('qr').textContent = ''; }
+  el('sdiletpanel').hidden = false;
+});
+el('zavritsdilet').addEventListener('click', () => { el('sdiletpanel').hidden = true; });
+el('poslat').addEventListener('click', async () => {
+  const tlacitko = el('poslat');
+  try {
+    if (navigator.share) return await navigator.share({ title: 'Zoo navigace', url: ADRESA });
+    await navigator.clipboard.writeText(ADRESA);
+    tlacitko.textContent = 'Odkaz je zkopírovaný';
+  } catch (e) {
+    if (e?.name !== 'AbortError') tlacitko.textContent = 'Nejde to, opiš adresu nad tlačítkem';
+  }
 });
 
 let hlidac = null;
