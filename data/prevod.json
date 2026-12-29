@@ -1,0 +1,14 @@
+{
+  "plan": "https://www.zoopraha.cz/images/mapy/Orientacni-plan_Zoo-Praha_2026-06_CZ_web.jpg",
+  "sirka": 2500,
+  "vyska": 2500,
+  "prevod": {
+    "a": 2.484953,
+    "b": -0.346974,
+    "c": 1260.78736,
+    "d": 0.343395,
+    "f": 2.474451,
+    "g": 1323.151386
+  },
+  "zdrojSouradnic": "OpenStreetMap (ODbL)"
+}

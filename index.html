@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<title>Zoo navigace</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Zoo navigace">
+<meta name="theme-color" content="#1f5c3a">
+<meta name="robots" content="noindex">
+<style>
+  :root { --zelena: #1f5c3a; --modra: #1a73e8; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #e9ecef; font: 16px/1.35 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #1b1f23; overscroll-behavior: none; }
+  #okno { position: fixed; inset: 0; touch-action: none; overflow: hidden; cursor: grab; }
+  #plan { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; max-width: none; user-select: none; -webkit-user-drag: none; }
+  #presnost { position: absolute; border-radius: 50%; background: rgba(26, 115, 232, .16); pointer-events: none; display: none; }
+  #tecka { position: absolute; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50%; background: var(--modra); border: 3px solid #fff; box-shadow: 0 1px 6px rgba(0, 0, 0, .5); pointer-events: none; display: none; }
+  #tecka.stara { background: #8a8f98; }
+  #smer { position: absolute; width: 0; height: 0; margin: -26px 0 0 -9px; border-left: 9px solid transparent; border-right: 9px solid transparent; border-bottom: 14px solid var(--modra); transform-origin: 9px 26px; pointer-events: none; display: none; }
+  #stav { position: fixed; left: calc(10px + env(safe-area-inset-left)); right: calc(10px + env(safe-area-inset-right)); top: calc(10px + env(safe-area-inset-top)); padding: 10px 14px; border-radius: 12px; background: rgba(255, 255, 255, .95); box-shadow: 0 1px 8px rgba(0, 0, 0, .25); font-size: 15px; }
+  #stav strong { font-weight: 650; }
+  #stav.chyba { background: #fff3f0; color: #8a1c0b; }
+  #ovladani { position: fixed; right: calc(12px + env(safe-area-inset-right)); bottom: calc(18px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; align-items: flex-end; gap: 10px; }
+  #plus, #minus { font-size: 24px; padding: 0; width: 56px; }
+  button { font: inherit; border: 0; border-radius: 14px; padding: 14px 18px; min-width: 56px; min-height: 56px; background: #fff; color: #1b1f23; box-shadow: 0 1px 8px rgba(0, 0, 0, .3); font-weight: 600; cursor: pointer; }
+  button:focus-visible { outline: 3px solid var(--modra); outline-offset: 2px; }
+  #kdejsem { background: var(--zelena); color: #fff; }
+  #kdejsem.sleduje { background: var(--modra); }
+  #zdroj { position: fixed; left: calc(10px + env(safe-area-inset-left)); bottom: calc(8px + env(safe-area-inset-bottom)); font-size: 11px; color: #444; background: rgba(255, 255, 255, .8); padding: 2px 6px; border-radius: 6px; max-width: 45vw; }
+</style>
+</head>
+<body>
+<div id="okno">
+  <img id="plan" alt="Orientační plán Zoo Praha" draggable="false">
+  <div id="presnost"></div>
+  <div id="smer"></div>
+  <div id="tecka"></div>
+</div>
+<div id="stav" role="status" aria-live="polite">Načítám plán…</div>
+<div id="ovladani">
+  <button id="plus" aria-label="Přiblížit">+</button>
+  <button id="minus" aria-label="Oddálit">−</button>
+  <button id="kdejsem">Kde jsem</button>
+</div>
+<div id="zdroj">Neoficiální pomůcka · plán © Zoo Praha · souřadnice © přispěvatelé OpenStreetMap</div>
+
+<script type="module">
+import { naPlan, metruNaPixel, natoceniSeveru } from './src/geo.js';
+
+const el = (id) => document.getElementById(id);
+const okno = el('okno'), plan = el('plan'), tecka = el('tecka'), presnost = el('presnost'), smer = el('smer'), stav = el('stav'), kdejsem = el('kdejsem');
+const q = new URLSearchParams(location.search);
+
+let data;
+try {
+  const odpoved = await fetch('data/prevod.json');
+  if (!odpoved.ok) throw new Error(`HTTP ${odpoved.status}`);
+  data = await odpoved.json();
+} catch (chyba) {
+  stav.textContent = 'Stránku se nepodařilo načíst. Zkontroluj připojení a načti ji znovu.';
+  stav.classList.add('chyba');
+  throw chyba;
+}
+const P = data.prevod;
+const MPP = metruNaPixel(P);
+const SEVER = natoceniSeveru(P);
+plan.width = data.sirka; plan.height = data.vyska;
+plan.src = data.plan;
+
+// ---------- posun a zvětšení plánu ----------
+const pohled = { m: 1, x: 0, y: 0 };
+let poloha = null;      // { x, y, presnost, smer, cas }
+let sleduje = false;
+let priblizit = false;  // první poloha po ťuknutí na „Kde jsem“ plán přiblíží, další už měřítko nemění
+let planChybi = false;  // obrázek plánu se nenačetl
+let planJiny = false;   // obrázek má jiný rozměr, než pro jaký platí převod
+
+const mMin = () => Math.min(innerWidth / data.sirka, innerHeight / data.vyska) * 0.9;
+const M_MAX = 3;
+
+function kresli() {
+  plan.style.transform = `translate(${pohled.x}px, ${pohled.y}px) scale(${pohled.m})`;
+  if (!poloha) return;
+  const sx = pohled.x + poloha.x * pohled.m, sy = pohled.y + poloha.y * pohled.m;
+  tecka.style.display = 'block';
+  tecka.style.left = sx + 'px'; tecka.style.top = sy + 'px';
+  const r = Math.max(0, (poloha.presnost / MPP) * pohled.m);
+  presnost.style.display = r > 14 ? 'block' : 'none';
+  presnost.style.left = sx - r + 'px'; presnost.style.top = sy - r + 'px';
+  presnost.style.width = presnost.style.height = 2 * r + 'px';
+  if (poloha.smer != null) {
+    smer.style.display = 'block';
+    smer.style.left = sx + 'px'; smer.style.top = sy + 'px';
+    smer.style.transform = `rotate(${poloha.smer + SEVER}deg)`;
+  } else smer.style.display = 'none';
+}
+
+function zvetsi(kolikrat, kolemX = innerWidth / 2, kolemY = innerHeight / 2) {
+  const nove = Math.min(M_MAX, Math.max(mMin(), pohled.m * kolikrat));
+  const k = nove / pohled.m;
+  pohled.x = kolemX - (kolemX - pohled.x) * k;
+  pohled.y = kolemY - (kolemY - pohled.y) * k;
+  pohled.m = nove;
+  kresli();
+}
+
+function vystred(x, y, m = pohled.m) {
+  pohled.m = m;
+  pohled.x = innerWidth / 2 - x * m;
+  pohled.y = innerHeight / 2 - y * m;
+  kresli();
+}
+
+function celyPlan() { vystred(data.sirka / 2, data.vyska / 2, mMin() / 0.9); }
+
+const prsty = new Map();
+let rozpeti = 0;
+okno.addEventListener('pointerdown', (e) => { okno.setPointerCapture(e.pointerId); prsty.set(e.pointerId, { x: e.clientX, y: e.clientY }); rozpeti = 0; });
+okno.addEventListener('pointermove', (e) => {
+  const pred = prsty.get(e.pointerId);
+  if (!pred) return;
+  prsty.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (prsty.size === 1) {
+    pohled.x += e.clientX - pred.x; pohled.y += e.clientY - pred.y;
+    if (Math.hypot(e.clientX - pred.x, e.clientY - pred.y) > 0) nastavSledovani(false);
+    kresli();
+  } else if (prsty.size === 2) {
+    const [a, b] = [...prsty.values()];
+    const d = Math.hypot(a.x - b.x, a.y - b.y);
+    if (rozpeti) zvetsi(d / rozpeti, (a.x + b.x) / 2, (a.y + b.y) / 2);
+    rozpeti = d;
+  }
+});
+for (const typ of ['pointerup', 'pointercancel']) okno.addEventListener(typ, (e) => { prsty.delete(e.pointerId); rozpeti = 0; });
+okno.addEventListener('wheel', (e) => { e.preventDefault(); zvetsi(e.deltaY < 0 ? 1.2 : 1 / 1.2, e.clientX, e.clientY); }, { passive: false });
+for (const typ of ['gesturestart', 'gesturechange']) document.addEventListener(typ, (e) => e.preventDefault());
+addEventListener('resize', kresli);
+el('plus').addEventListener('click', () => zvetsi(1.5));
+el('minus').addEventListener('click', () => zvetsi(1 / 1.5));
+
+// ---------- poloha ----------
+function nastavSledovani(ano) {
+  sleduje = ano;
+  kdejsem.classList.toggle('sleduje', ano);
+  kdejsem.textContent = ano ? 'Sleduji polohu' : 'Kde jsem';
+}
+
+function napis(html, chyba = false) { stav.innerHTML = html; stav.classList.toggle('chyba', chyba); }
+
+// Vystředí plán na polohu. Uprostřed gesta prsty pohledem nehýbe.
+function naPolohu() {
+  if (!poloha || prsty.size) return kresli();
+  vystred(poloha.x, poloha.y, priblizit ? Math.max(pohled.m, 1) : pohled.m);
+  priblizit = false;
+}
+
+function novaPoloha(lat, lon, presnostM, smerStupne) {
+  if (planChybi) return;
+  const b = naPlan(lat, lon, P);
+  const naPlanu = b.x >= 0 && b.y >= 0 && b.x <= data.sirka && b.y <= data.vyska;
+  poloha = { x: b.x, y: b.y, presnost: presnostM, smer: smerStupne, cas: Date.now() };
+  tecka.classList.remove('stara');
+  if (!naPlanu) {
+    const okraj = Math.hypot(Math.max(0, -b.x, b.x - data.sirka), Math.max(0, -b.y, b.y - data.vyska)) * MPP;
+    const vzd = okraj > 1500 ? `${(okraj / 1000).toFixed(okraj > 20000 ? 0 : 1).replace('.', ',')} km` : `${Math.round(okraj / 10) * 10} m`;
+    napis(`<strong>Jsi mimo plán zoo</strong>, asi ${vzd} od jeho okraje. Tečka se objeví, až budeš v areálu.`);
+    tecka.style.display = presnost.style.display = smer.style.display = 'none';
+    poloha = null;
+    return;
+  }
+  napis(`<strong>Poloha na plánu</strong> · přesnost GPS ±${Math.round(presnostM)} m${planJiny ? ' · zoo plán vyměnila, poloha nemusí sedět' : ''}`);
+  if (sleduje) naPolohu(); else kresli();
+}
+
+let hlidac = null;
+let spusteno = 0;        // kdy se sledování GPS naposled spustilo
+let prerusenoSkrytim = false;
+function zastavGps() {
+  if (hlidac != null) navigator.geolocation.clearWatch(hlidac);
+  hlidac = null;
+}
+function spustGps(tise = false) {
+  if (planChybi) return;
+  if (!('geolocation' in navigator)) return napis('Tento prohlížeč neumí zjistit polohu.', true);
+  if (!isSecureContext) return napis('Poloha funguje jen na zabezpečené adrese (https). Otevři stránku přes https.', true);
+  if (hlidac != null) return;
+  if (!tise) napis('Zjišťuji polohu… Když se telefon zeptá, povol přístup k poloze.');
+  spusteno = Date.now();
+  hlidac = navigator.geolocation.watchPosition(
+    (g) => novaPoloha(g.coords.latitude, g.coords.longitude, g.coords.accuracy, Number.isFinite(g.coords.heading) && g.coords.speed > 0.5 ? g.coords.heading : null),
+    (e) => {
+      // Dočasný výpadek sledování neruší, telefon to zkouší dál. Končí jen zákaz.
+      if (e.code !== 1) return napis('Poloha teď není dostupná, zkouším to dál. Pod otevřeným nebem to jde líp.', true);
+      zastavGps();
+      nastavSledovani(false);
+      napis('Přístup k poloze je zakázaný. Povol ho v nastavení prohlížeče pro tuto stránku a ťukni znovu na „Kde jsem“.', true);
+    },
+    { enableHighAccuracy: true, maximumAge: 5000, timeout: 30000 },
+  );
+}
+
+kdejsem.addEventListener('click', () => {
+  if (planChybi) return;
+  nastavSledovani(true);
+  priblizit = true;
+  if (poloha) naPolohu();
+  if (!q.has('lat')) spustGps();
+});
+
+// Tečka zešedne, když poloha dlouho nepřišla, a sledování se zkusí spustit znovu.
+setInterval(() => {
+  if (hlidac == null || !poloha || q.has('lat')) return;
+  if (Date.now() - poloha.cas > 30000) {
+    tecka.classList.add('stara');
+    napis('<strong>Poloha je starší než půl minuty.</strong> Čekám na nový signál GPS.');
+    if (Date.now() - spusteno > 30000) { zastavGps(); spustGps(true); }
+  }
+}, 5000);
+
+// Na pozadí GPS neběží, šetří baterii. Po návratu na stránku se sama spustí znovu.
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    prerusenoSkrytim = hlidac != null;
+    zastavGps();
+  } else if (prerusenoSkrytim) {
+    prerusenoSkrytim = false;
+    spustGps(true);
+  }
+});
+
+celyPlan();
+await plan.decode().catch(() => {});
+if (!plan.naturalWidth) {
+  planChybi = true;
+  zastavGps();
+  nastavSledovani(false);
+  poloha = null;
+  tecka.style.display = presnost.style.display = smer.style.display = 'none';
+  napis('<strong>Plán se nepodařilo načíst.</strong> Zkontroluj připojení a načti stránku znovu. Když to nepomůže, zoo nejspíš soubor s plánem přesunula.', true);
+} else {
+  planJiny = plan.naturalWidth !== data.sirka || plan.naturalHeight !== data.vyska;
+  if (q.has('lat')) {
+    // Zkušební režim bez GPS: index.html?lat=50.117381&lon=14.405688&presnost=8
+    nastavSledovani(true);
+    priblizit = true;
+    novaPoloha(Number(q.get('lat')), Number(q.get('lon')), Number(q.get('presnost') || 8), q.has('smer') ? Number(q.get('smer')) : null);
+  } else if (hlidac == null && !stav.classList.contains('chyba')) {
+    napis('Ťukni na <strong>Kde jsem</strong> a povol přístup k poloze.');
+  }
+}
+window.zoo = { pohled, novaPoloha, P };
+</script>
+</body>
+</html>
