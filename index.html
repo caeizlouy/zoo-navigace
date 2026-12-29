@@ -87,6 +87,10 @@
   #rychle > span { color: #5f6670; font-size: 14px; }
   #rychle button { display: inline-flex; align-items: center; gap: 6px; box-shadow: none; background: #eef3ee; min-height: 40px; min-width: 0; padding: 7px 12px; border-radius: 20px; font-size: 15px; }
   #rychle button i { width: 22px; height: 22px; flex: none; }
+  #tecka.rucni { background: #e8710a; }
+  #schody[aria-pressed="true"] { background: var(--modra); color: #fff; }
+  #kcilitext .pokyn { display: block; font-size: 19px; font-weight: 700; margin-top: 4px; }
+  #rucne { position: fixed; left: calc(10px + env(safe-area-inset-left)); bottom: calc(100px + env(safe-area-inset-bottom)); min-height: 40px; min-width: 0; padding: 8px 14px; border-radius: 20px; font-size: 15px; }
   #sdilet { position: fixed; left: calc(10px + env(safe-area-inset-left)); bottom: calc(52px + env(safe-area-inset-bottom)); min-height: 40px; min-width: 0; padding: 8px 14px; border-radius: 20px; font-size: 15px; }
   #sdiletpanel { position: fixed; inset: 0; z-index: 10; background: #fff; display: flex; flex-direction: column; padding: calc(10px + env(safe-area-inset-top)) calc(14px + env(safe-area-inset-right)) env(safe-area-inset-bottom) calc(14px + env(safe-area-inset-left)); }
   #sdiletpanel[hidden] { display: none; }
@@ -123,6 +127,7 @@
     <span id="kcilitext"></span>
     <a id="domapy" target="_blank" rel="noopener">Mapy.cz</a>
     <a id="dogoogle" target="_blank" rel="noopener">Google Maps</a>
+    <button id="schody" type="button" aria-pressed="false">Bez schodů</button>
     <button id="zrusit" type="button">Zrušit cíl</button>
   </div>
   <div id="uzdetail" hidden><span id="uzdetailtext"></span><button id="zavritdetail" type="button">Zavřít</button></div>
@@ -149,6 +154,7 @@
   <div class="radek"><strong>Uzavírky</strong><button id="zavrituz" type="button">Zavřít</button></div>
   <div id="uzobsah"></div>
 </div>
+<button id="rucne" type="button">Poloha ručně</button>
 <button id="sdilet" type="button">Sdílet</button>
 <div id="sdiletpanel" hidden>
   <div class="radek"><strong>Sdílet Zoo navigaci</strong><button id="zavritsdilet" type="button">Zavřít</button></div>
@@ -364,20 +370,23 @@ function vyhlad(lat, lon, presnostM, cas = Date.now()) {
   return filtr;
 }
 
-function novaPoloha(lat, lon, presnostM, smerStupne) {
+function novaPoloha(lat, lon, presnostM, smerStupne, rucne = false) {
   if (planChybi) return;
   // Zpřesnění: vyhlazené měření a přichycení k cestě, když cesta leží v dosahu udané přesnosti.
-  const f = vyhlad(lat, lon, presnostM);
   let naCeste = false;
-  ({ lat, lon } = zMetru(f.e, f.s));
-  if (uzly) {
-    const misto = nejblizsiMisto(uzly, f.e, f.s);
-    if (misto.metry <= Math.min(15, Math.max(5, presnostM))) { ({ lat, lon } = zMetru(misto.e, misto.s)); naCeste = true; }
+  if (!rucne) {
+    const f = vyhlad(lat, lon, presnostM);
+    ({ lat, lon } = zMetru(f.e, f.s));
+    if (uzly) {
+      const misto = nejblizsiMisto(uzly, f.e, f.s);
+      if (misto.metry <= Math.min(15, Math.max(5, presnostM))) { ({ lat, lon } = zMetru(misto.e, misto.s)); naCeste = true; }
+    }
   }
   const b = naPlan(lat, lon, P);
   const naPlanu = b.x >= 0 && b.y >= 0 && b.x <= data.sirka && b.y <= data.vyska;
   poloha = { x: b.x, y: b.y, lat, lon, presnost: presnostM, smer: smerStupne, cas: Date.now() };
   tecka.classList.remove('stara');
+  tecka.classList.toggle('rucni', rucne);
   if (!naPlanu) {
     const okraj = Math.hypot(Math.max(0, -b.x, b.x - data.sirka), Math.max(0, -b.y, b.y - data.vyska)) * MPP;
     const vzd = okraj > 1500 ? `${(okraj / 1000).toFixed(okraj > 20000 ? 0 : 1).replace('.', ',')} km` : `${Math.round(okraj / 10) * 10} m`;
@@ -388,7 +397,8 @@ function novaPoloha(lat, lon, presnostM, smerStupne) {
     return;
   }
   const slabe = presnostM > 100 ? ' · poloha je jen přibližná; na iPhonu zapni Precise Location (Settings › Privacy & Security › Location Services › prohlížeč)' : presnostM > 30 ? ' · slabý signál GPS' : '';
-  napis(`<strong>Poloha na plánu</strong> · přesnost GPS ±${Math.round(presnostM)} m${naCeste ? ' · přichyceno k cestě' : ''}${slabe}${planJiny ? ' · zoo plán vyměnila, poloha nemusí sedět' : ''}`);
+  if (rucne) napis('<strong>Poloha zadaná ručně.</strong> GPS se teď nepoužívá, vrátíš ji tlačítkem „Zpět na GPS“.');
+  else napis(`<strong>Poloha na plánu</strong> · přesnost GPS ±${Math.round(presnostM)} m${naCeste ? ' · přichyceno k cestě' : ''}${slabe}${planJiny ? ' · zoo plán vyměnila, poloha nemusí sedět' : ''}`);
   kresliTrasu();
   if (sleduje) naPolohu(); else kresli();
 }
@@ -401,12 +411,12 @@ let uzly = null, cile = null, nacitani = null;
 function nactiNavigaci() {
   if (!nacitani) {
     nacitani = (async () => {
-      const [sit, seznamCilu] = await Promise.all(['data/sit.json', 'data/cile.json'].map(async (adresa) => {
+      const [sit, seznamCilu, schodiste] = await Promise.all(['data/sit.json', 'data/cile.json', 'data/schody.json'].map(async (adresa) => {
         const odpoved = await fetch(adresa);
         if (!odpoved.ok) throw new Error(`${adresa}: HTTP ${odpoved.status}`);
         return odpoved.json();
       }));
-      uzly = postavSit(sit);
+      uzly = postavSit(sit, schodiste);
       for (const u of uzly) { const b = naPlan(u.lat, u.lon, P); u.x = b.x; u.y = b.y; }
       cile = seznamCilu.map((c, i) => ({ ...c, i, hledani: bezDiakritiky(c.n) }));
       kresliMista();
@@ -487,10 +497,30 @@ for (const [popisek, druhy, ikona] of RYCHLE) {
   el('rychle').append(b);
 }
 
+// Pokyn k nejbližší odbočce: první křižovatka na trase, kde se směr změní aspoň o 35°.
+// Směr před křižovatkou a za ní se měří na 10 m trasy, aby ho nerozhodil jeden krátký úsek.
+function pokyn(trasa, kTrase) {
+  const d = [kTrase];
+  for (let i = 1; i < trasa.length; i++) d.push(d[i - 1] + Math.hypot(uzly[trasa[i]].e - uzly[trasa[i - 1]].e, uzly[trasa[i]].s - uzly[trasa[i - 1]].s));
+  for (let i = 1; i < trasa.length - 1; i++) {
+    if (uzly[trasa[i]].sousede.length < 3) continue;
+    let a = i, b = i;
+    while (a > 0 && d[i] - d[a] < 10) a--;
+    while (b < trasa.length - 1 && d[b] - d[i] < 10) b++;
+    const U = uzly[trasa[i]], A = uzly[trasa[a]], B = uzly[trasa[b]];
+    const x1 = U.e - A.e, y1 = U.s - A.s, x2 = B.e - U.e, y2 = B.s - U.s;
+    const uhel = (Math.atan2(x1 * y2 - y1 * x2, x1 * x2 + y1 * y2) * 180) / Math.PI;   // kladný = doprava (osa s míří k jihu)
+    if (Math.abs(uhel) < 35) continue;
+    const kam = (Math.abs(uhel) > 120 ? 'ostře ' : Math.abs(uhel) < 60 ? 'mírně ' : '') + (uhel > 0 ? 'doprava' : 'doleva');
+    return d[i] < 12 ? `teď ${kam}` : `za ${Math.round(d[i] / 10) * 10} m ${kam}`;
+  }
+  return 'dál po cestě až k cíli';
+}
+
 // Trasa od polohy k cíli po síti cest; bez polohy jen značka cíle.
 function kresliTrasu() {
   if (!cil) return;
-  let body = [], text;
+  let body = [], text, kudy = '';
   if (poloha) {
     const start = nejblizsiUzel(uzly, poloha.lat, poloha.lon, zakazane);
     const trasa = trasaOd(start.index, cil.vysledek);
@@ -498,7 +528,8 @@ function kresliTrasu() {
       const m = start.metry + cil.vysledek.metry[start.index] + cil.odSite;
       body = [[poloha.x, poloha.y], ...trasa.map((i) => [uzly[i].x, uzly[i].y]), [cil.x, cil.y]];
       text = m < 15 ? 'jsi u cíle' : `${Math.round(m / 10) * 10} m · asi ${Math.max(1, Math.round(m / 67))} min chůze`;
-    } else text = zakazane.hrany.size ? 'cesta k němu vede jen přes uzavřený úsek' : 'cestu k němu v datech nemám, cíl je na plánu červeně';
+      if (m >= 15) kudy = pokyn(trasa, start.metry);
+    } else text = bezSchodu ? 'bez schodů se k němu v datech dostat nedá' : moje.some((m) => m.usek) ? 'cesta k němu vede jen přes uzavřený úsek' : 'cestu k němu v datech nemám, cíl je na plánu červeně';
   } else text = 'trasa se ukáže, až budu znát tvou polohu v zoo';
   cil.body = body;
   // Start trasy pro Mapy.cz je poloha z GPS; bez ní se otevře jen plánovač s cílem.
@@ -508,6 +539,7 @@ function kresliTrasu() {
   if (body.length && cil.cekaNaPolohu) { cil.cekaNaPolohu = false; nastavSledovani(true); priblizit = true; }
   const nazev = document.createElement('strong'); nazev.textContent = '→ ' + cil.nazev;
   kciliText.replaceChildren(nazev, ' · ' + text);
+  if (kudy) { const k = document.createElement('span'); k.className = 'pokyn'; k.textContent = kudy[0].toUpperCase() + kudy.slice(1); kciliText.append(k); }
   const retez = body.map((b) => b[0].toFixed(1) + ',' + b[1].toFixed(1)).join(' ');
   for (const cara of trasaSvg.children) cara.setAttribute('points', retez);
   trasaSvg.style.display = body.length ? 'block' : 'none';
@@ -544,6 +576,15 @@ let oficialni = null;
 let moje = [];
 try { moje = JSON.parse(localStorage.getItem(KLIC) || '[]'); } catch { moje = []; }
 let zakazane = { uzly: new Set(), hrany: new Set() };
+let bezSchodu = false;
+try { bezSchodu = localStorage.getItem('zoo-navigace-bez-schodu') === '1'; } catch { /* bez úložiště platí výchozí */ }
+el('schody').setAttribute('aria-pressed', bezSchodu);
+el('schody').addEventListener('click', () => {
+  bezSchodu = !bezSchodu;
+  el('schody').setAttribute('aria-pressed', bezSchodu);
+  try { localStorage.setItem('zoo-navigace-bez-schodu', bezSchodu ? '1' : '0'); } catch { /* nevadí */ }
+  obnovUzavirky();
+});
 let oznacuji = false;
 let rozdelane = null;   // začátek úseku, který se právě označuje
 
@@ -569,6 +610,8 @@ function prepocitejZakazane() {
       if (i && i < m.usek.length - 1) zakazane.uzly.add(u);
     });
   }
+  // Volba „Bez schodů“: hrany schodišť se berou jako neprůchozí.
+  if (bezSchodu) for (const h of uzly.schody) zakazane.hrany.add(h);
 }
 
 function obnovUzavirky() {
@@ -645,7 +688,7 @@ uzObsah.addEventListener('click', (e) => {
   if (!b) return;
   if (b.id === 'pridatuz') {
     uzPanel.hidden = true;
-    oznacuji = true; rozdelane = null;
+    oznacuji = true; rozdelane = null; zadavamPolohu = false;
     nastavSledovani(false);
     napis('<strong>Ťukni v plánku na začátek</strong> úseku cesty, kudy se nedá projít.');
     nactiNavigaci().catch(() => {});
@@ -679,7 +722,7 @@ el('zavritdetail').addEventListener('click', () => { el('uzdetail').hidden = tru
 
 okno.addEventListener('pointerup', (e) => {
   if (!tuk || Math.hypot(e.clientX - tuk.x, e.clientY - tuk.y) > 10) return;
-  if (!oznacuji) {
+  if (!oznacuji && !zadavamPolohu) {
     for (const z of znacky.children) {
       const r = z.getBoundingClientRect();
       if (e.clientX >= r.left - 6 && e.clientX <= r.right + 6 && e.clientY >= r.top - 6 && e.clientY <= r.bottom + 6) return ukazUzavirku(z);
@@ -695,6 +738,12 @@ okno.addEventListener('pointerup', (e) => {
   const r = (-uhel * Math.PI) / 180, dx = e.clientX - innerWidth / 2, dy = e.clientY - innerHeight / 2;
   const ox = innerWidth / 2 + dx * Math.cos(r) - dy * Math.sin(r), oy = innerHeight / 2 + dx * Math.sin(r) + dy * Math.cos(r);
   const g = zPlanu((ox - pohled.x) / pohled.m, (oy - pohled.y) / pohled.m, P);
+  if (zadavamPolohu) {
+    zadavamPolohu = false; rucni = true;
+    el('rucne').textContent = 'Zpět na GPS';
+    nastavSledovani(true);
+    return novaPoloha(g.lat, g.lon, 0, null, true);
+  }
   const tuknuto = naMetry(g.lat, g.lon);
   if (uzly && nejblizsiMisto(uzly, tuknuto.e, tuknuto.s).metry > K_CESTE) return napis('Tady v datech žádná cesta není. <strong>Ťukni přímo na cestu.</strong>', true);
   const bod = { lat: Number(g.lat.toFixed(6)), lon: Number(g.lon.toFixed(6)) };
@@ -754,6 +803,22 @@ el('poslat').addEventListener('click', async () => {
   }
 });
 
+// Ruční poloha: pro pavilony a místa se slabým signálem. Dokud platí, měření z GPS se zahazují.
+let rucni = false, zadavamPolohu = false;
+el('rucne').addEventListener('click', () => {
+  if (rucni) {
+    rucni = false; filtr = null;
+    el('rucne').textContent = 'Poloha ručně';
+    napis('Zjišťuji polohu z GPS…');
+    nastavSledovani(true);
+    if (!q.has('lat')) spustGps(true);
+    return;
+  }
+  zadavamPolohu = true; oznacuji = false; rozdelane = null;
+  nastavSledovani(false);
+  napis('<strong>Ťukni v plánku</strong> na místo, kde právě stojíš.');
+});
+
 let hlidac = null;
 let spusteno = 0;        // kdy se sledování GPS naposled spustilo
 let prerusenoSkrytim = false;
@@ -770,7 +835,7 @@ function spustGps(tise = false) {
   if (!tise) napis('Zjišťuji polohu… Když se telefon zeptá, povol přístup k poloze.');
   spusteno = Date.now();
   hlidac = navigator.geolocation.watchPosition(
-    (g) => novaPoloha(g.coords.latitude, g.coords.longitude, g.coords.accuracy, Number.isFinite(g.coords.heading) && g.coords.speed > 0.5 ? g.coords.heading : null),
+    (g) => { if (!rucni) novaPoloha(g.coords.latitude, g.coords.longitude, g.coords.accuracy, Number.isFinite(g.coords.heading) && g.coords.speed > 0.5 ? g.coords.heading : null); },
     (e) => {
       // Dočasný výpadek sledování neruší, telefon to zkouší dál. Končí jen zákaz.
       if (e.code !== 1) return napis('Poloha teď není dostupná, zkouším to dál. Pod otevřeným nebem to jde líp.', true);
@@ -792,7 +857,7 @@ kdejsem.addEventListener('click', () => {
 
 // Tečka zešedne, když poloha dlouho nepřišla, a sledování se zkusí spustit znovu.
 setInterval(() => {
-  if (hlidac == null || !poloha || q.has('lat')) return;
+  if (hlidac == null || !poloha || rucni || q.has('lat')) return;
   if (Date.now() - poloha.cas > 30000) {
     tecka.classList.add('stara');
     napis('<strong>Poloha je starší než půl minuty.</strong> Čekám na nový signál GPS.');

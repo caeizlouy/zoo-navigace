@@ -4,7 +4,9 @@ import { naMetry } from './geo.js';
 
 const KROK = 6; // dlouhé úseky se dělí na kousky nejvýš po 6 m, aby šlo přichytit polohu k nejbližšímu uzlu
 
-export function postavSit(cary) {
+// schody = pořadová čísla čar, které jsou schody; jejich hrany vrátí síť v množině uzly.schody.
+export function postavSit(cary, schody = []) {
+  const jeSchod = new Set(schody), parySchodu = [];
   const uzly = [];          // { lat, lon, e, s, sousede: [[index, metry], …] }
   const podleKlice = new Map();
   const uzel = (lat, lon) => {
@@ -24,7 +26,7 @@ export function postavSit(cary) {
     uzly[a].sousede.push([b, d]);
     uzly[b].sousede.push([a, d]);
   };
-  for (const cara of cary) {
+  for (const [c, cara] of cary.entries()) {
     for (let k = 1; k < cara.length; k++) {
       const [la1, lo1] = cara[k - 1], [la2, lo2] = cara[k];
       const a = naMetry(la1, lo1), b = naMetry(la2, lo2);
@@ -34,10 +36,12 @@ export function postavSit(cary) {
         const t = d / dilu;
         const dalsi = d === dilu ? uzel(la2, lo2) : uzel(la1 + (la2 - la1) * t, lo1 + (lo2 - lo1) * t);
         spoj(pred, dalsi);
+        if (jeSchod.has(c)) parySchodu.push([pred, dalsi]);
         pred = dalsi;
       }
     }
   }
+  uzly.schody = new Set(parySchodu.map(([a, b]) => klicHrany(a, b, uzly.length)));
   return uzly;
 }
 
