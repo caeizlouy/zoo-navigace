@@ -19,7 +19,9 @@
   #tecka { position: absolute; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50%; background: var(--modra); border: 3px solid #fff; box-shadow: 0 1px 6px rgba(0, 0, 0, .5); pointer-events: none; display: none; }
   #tecka.stara { background: #8a8f98; }
   #smer { position: absolute; width: 0; height: 0; margin: -26px 0 0 -9px; border-left: 9px solid transparent; border-right: 9px solid transparent; border-bottom: 14px solid var(--modra); transform-origin: 9px 26px; pointer-events: none; display: none; }
-  #stav { position: fixed; left: calc(10px + env(safe-area-inset-left)); right: calc(10px + env(safe-area-inset-right)); top: calc(10px + env(safe-area-inset-top)); padding: 10px 14px; border-radius: 12px; background: rgba(255, 255, 255, .95); box-shadow: 0 1px 8px rgba(0, 0, 0, .25); font-size: 15px; }
+  #nahore { position: fixed; left: calc(10px + env(safe-area-inset-left)); right: calc(10px + env(safe-area-inset-right)); top: calc(10px + env(safe-area-inset-top)); display: flex; flex-direction: column; gap: 8px; pointer-events: none; }
+  #nahore > * { pointer-events: auto; }
+  #stav { padding: 10px 14px; border-radius: 12px; background: rgba(255, 255, 255, .95); box-shadow: 0 1px 8px rgba(0, 0, 0, .25); font-size: 15px; }
   #stav strong { font-weight: 650; }
   #stav.chyba { background: #fff3f0; color: #8a1c0b; }
   #ovladani { position: fixed; right: calc(12px + env(safe-area-inset-right)); bottom: calc(18px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; align-items: flex-end; gap: 10px; }
@@ -28,26 +30,61 @@
   button:focus-visible { outline: 3px solid var(--modra); outline-offset: 2px; }
   #kdejsem { background: var(--zelena); color: #fff; }
   #kdejsem.sleduje { background: var(--modra); }
+  #trasa { position: absolute; left: 0; top: 0; transform-origin: 0 0; pointer-events: none; overflow: visible; display: none; }
+  #trasa polyline { fill: none; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+  #cilznacka { position: absolute; width: 26px; height: 26px; margin: -13px 0 0 -13px; border-radius: 50%; background: #d93025; border: 4px solid #fff; box-shadow: 0 1px 6px rgba(0, 0, 0, .5); pointer-events: none; display: none; }
+  #kcili { padding: 10px 14px; border-radius: 12px; background: #fff; box-shadow: 0 1px 8px rgba(0, 0, 0, .25); font-size: 15px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  #kcili[hidden], #vyber[hidden] { display: none; }
+  #kcilitext { flex: 1 1 100%; }
+  #kcili a, #kcili button { min-height: 40px; min-width: 0; padding: 9px 12px; border-radius: 10px; font-size: 14px; font-weight: 600; text-decoration: none; background: #e8f0fe; color: #174ea6; box-shadow: none; }
+  #kcili #zrusit { background: #eceff2; color: #1b1f23; margin-left: auto; }
+  #vyber { position: fixed; inset: 0; z-index: 10; background: #fff; display: flex; flex-direction: column; padding: calc(10px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right)) env(safe-area-inset-bottom) calc(12px + env(safe-area-inset-left)); }
+  #vyber .radek { display: flex; gap: 8px; }
+  #hledat { flex: 1; min-width: 0; font: inherit; font-size: 17px; padding: 12px 14px; border: 1px solid #c4c9d0; border-radius: 12px; }
+  #zavrit { box-shadow: none; background: #eceff2; }
+  #seznam { flex: 1; overflow-y: auto; margin-top: 8px; -webkit-overflow-scrolling: touch; }
+  #seznam button { display: block; width: 100%; text-align: left; box-shadow: none; border-radius: 10px; padding: 12px 10px; min-height: 48px; font-weight: 500; }
+  #seznam button small { display: block; color: #5f6670; font-weight: 400; }
+  #seznam p { color: #5f6670; padding: 12px 10px; margin: 0; }
   #zdroj { position: fixed; left: calc(10px + env(safe-area-inset-left)); bottom: calc(8px + env(safe-area-inset-bottom)); font-size: 11px; color: #444; background: rgba(255, 255, 255, .8); padding: 2px 6px; border-radius: 6px; max-width: 45vw; }
 </style>
 </head>
 <body>
 <div id="okno">
   <img id="plan" alt="Orientační plán Zoo Praha" draggable="false">
+  <svg id="trasa" aria-hidden="true"><polyline stroke="#fff" stroke-width="9"/><polyline stroke="#1a73e8" stroke-width="5"/></svg>
+  <div id="cilznacka"></div>
   <div id="presnost"></div>
   <div id="smer"></div>
   <div id="tecka"></div>
 </div>
-<div id="stav" role="status" aria-live="polite">Načítám plán…</div>
+<div id="nahore">
+  <div id="stav" role="status" aria-live="polite">Načítám plán…</div>
+  <div id="kcili" hidden>
+    <span id="kcilitext"></span>
+    <a id="domapy" target="_blank" rel="noopener">Mapy.cz</a>
+    <a id="dogoogle" target="_blank" rel="noopener">Google Maps</a>
+    <button id="zrusit" type="button">Zrušit cíl</button>
+  </div>
+</div>
 <div id="ovladani">
   <button id="plus" aria-label="Přiblížit">+</button>
   <button id="minus" aria-label="Oddálit">−</button>
+  <button id="kam">Najít cíl</button>
   <button id="kdejsem">Kde jsem</button>
+</div>
+<div id="vyber" hidden>
+  <div class="radek">
+    <input id="hledat" type="search" placeholder="Zvíře, pavilon, občerstvení…" aria-label="Hledat cíl" autocomplete="off">
+    <button id="zavrit" type="button">Zavřít</button>
+  </div>
+  <div id="seznam"></div>
 </div>
 <div id="zdroj">Neoficiální pomůcka · plán © Zoo Praha · souřadnice © přispěvatelé OpenStreetMap</div>
 
 <script type="module">
 import { naPlan, metruNaPixel, natoceniSeveru } from './src/geo.js';
+import { postavSit, nejblizsiUzel, odCile, trasaOd } from './src/trasa.js';
 
 const el = (id) => document.getElementById(id);
 const okno = el('okno'), plan = el('plan'), tecka = el('tecka'), presnost = el('presnost'), smer = el('smer'), stav = el('stav'), kdejsem = el('kdejsem');
@@ -71,7 +108,11 @@ plan.src = data.plan;
 
 // ---------- posun a zvětšení plánu ----------
 const pohled = { m: 1, x: 0, y: 0 };
-let poloha = null;      // { x, y, presnost, smer, cas }
+let poloha = null;      // { x, y, lat, lon, presnost, smer, cas }
+let cil = null;         // { nazev, x, y, uzel, odSite, vysledek, body }
+const trasaSvg = el('trasa'), cilZnacka = el('cilznacka');
+trasaSvg.setAttribute('viewBox', `0 0 ${data.sirka} ${data.vyska}`);
+trasaSvg.setAttribute('width', data.sirka); trasaSvg.setAttribute('height', data.vyska);
 let sleduje = false;
 let priblizit = false;  // první poloha po ťuknutí na „Kde jsem“ plán přiblíží, další už měřítko nemění
 let planChybi = false;  // obrázek plánu se nenačetl
@@ -82,6 +123,9 @@ const M_MAX = 3;
 
 function kresli() {
   plan.style.transform = `translate(${pohled.x}px, ${pohled.y}px) scale(${pohled.m})`;
+  trasaSvg.style.transform = plan.style.transform;
+  cilZnacka.style.display = cil ? 'block' : 'none';
+  if (cil) { cilZnacka.style.left = pohled.x + cil.x * pohled.m + 'px'; cilZnacka.style.top = pohled.y + cil.y * pohled.m + 'px'; }
   if (!poloha) return;
   const sx = pohled.x + poloha.x * pohled.m, sy = pohled.y + poloha.y * pohled.m;
   tecka.style.display = 'block';
@@ -160,7 +204,7 @@ function novaPoloha(lat, lon, presnostM, smerStupne) {
   if (planChybi) return;
   const b = naPlan(lat, lon, P);
   const naPlanu = b.x >= 0 && b.y >= 0 && b.x <= data.sirka && b.y <= data.vyska;
-  poloha = { x: b.x, y: b.y, presnost: presnostM, smer: smerStupne, cas: Date.now() };
+  poloha = { x: b.x, y: b.y, lat, lon, presnost: presnostM, smer: smerStupne, cas: Date.now() };
   tecka.classList.remove('stara');
   if (!naPlanu) {
     const okraj = Math.hypot(Math.max(0, -b.x, b.x - data.sirka), Math.max(0, -b.y, b.y - data.vyska)) * MPP;
@@ -168,11 +212,120 @@ function novaPoloha(lat, lon, presnostM, smerStupne) {
     napis(`<strong>Jsi mimo plán zoo</strong>, asi ${vzd} od jeho okraje. Tečka se objeví, až budeš v areálu.`);
     tecka.style.display = presnost.style.display = smer.style.display = 'none';
     poloha = null;
+    kresliTrasu();
     return;
   }
   napis(`<strong>Poloha na plánu</strong> · přesnost GPS ±${Math.round(presnostM)} m${planJiny ? ' · zoo plán vyměnila, poloha nemusí sedět' : ''}`);
+  kresliTrasu();
   if (sleduje) naPolohu(); else kresli();
 }
+
+// ---------- navigace k cíli ----------
+const kcili = el('kcili'), kciliText = el('kcilitext'), vyber = el('vyber'), hledat = el('hledat'), seznam = el('seznam');
+const bezDiakritiky = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+let uzly = null, cile = null, nacitani = null;
+
+function nactiNavigaci() {
+  if (!nacitani) {
+    nacitani = (async () => {
+      const [sit, seznamCilu] = await Promise.all(['data/sit.json', 'data/cile.json'].map(async (adresa) => {
+        const odpoved = await fetch(adresa);
+        if (!odpoved.ok) throw new Error(`${adresa}: HTTP ${odpoved.status}`);
+        return odpoved.json();
+      }));
+      uzly = postavSit(sit);
+      for (const u of uzly) { const b = naPlan(u.lat, u.lon, P); u.x = b.x; u.y = b.y; }
+      cile = seznamCilu.map((c, i) => ({ ...c, i, hledani: bezDiakritiky(c.n) }));
+    })();
+    nacitani.catch(() => { nacitani = null; });
+  }
+  return nacitani;
+}
+
+function vypisCile() {
+  const co = bezDiakritiky(hledat.value.trim());
+  const nalezene = cile.filter((c) => !co || c.hledani.includes(co));
+  if (co) nalezene.sort((a, b) => b.hledani.startsWith(co) - a.hledani.startsWith(co));
+  if (!nalezene.length) { const p = document.createElement('p'); p.textContent = 'Nic takového v seznamu není.'; return seznam.replaceChildren(p); }
+  seznam.replaceChildren(...nalezene.map((c) => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.dataset.i = c.i; b.textContent = c.n;
+    const druh = document.createElement('small'); druh.textContent = c.d; b.append(druh);
+    return b;
+  }));
+}
+
+// Trasa od polohy k cíli po síti cest; bez polohy jen značka cíle.
+function kresliTrasu() {
+  if (!cil) return;
+  let body = [], text;
+  if (poloha) {
+    const start = nejblizsiUzel(uzly, poloha.lat, poloha.lon);
+    const trasa = trasaOd(start.index, cil.vysledek);
+    if (trasa.length) {
+      const m = start.metry + cil.vysledek.metry[start.index] + cil.odSite;
+      body = [[poloha.x, poloha.y], ...trasa.map((i) => [uzly[i].x, uzly[i].y]), [cil.x, cil.y]];
+      text = m < 15 ? 'jsi u cíle' : `${Math.round(m / 10) * 10} m · asi ${Math.max(1, Math.round(m / 67))} min chůze`;
+    } else text = 'cestu k němu v datech nemám, cíl je na plánu červeně';
+  } else text = 'trasa se ukáže, až budu znát tvou polohu v zoo';
+  cil.body = body;
+  const nazev = document.createElement('strong'); nazev.textContent = '→ ' + cil.nazev;
+  kciliText.replaceChildren(nazev, ' · ' + text);
+  const retez = body.map((b) => b[0].toFixed(1) + ',' + b[1].toFixed(1)).join(' ');
+  for (const cara of trasaSvg.children) cara.setAttribute('points', retez);
+  trasaSvg.style.display = body.length ? 'block' : 'none';
+}
+
+function ukazCelouTrasu() {
+  const body = cil.body.length ? cil.body : [[cil.x, cil.y]];
+  const xs = body.map((b) => b[0]), ys = body.map((b) => b[1]);
+  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+  const m = body.length < 2 ? Math.max(pohled.m, 0.6)
+    : Math.min(1.5, Math.max(mMin(), Math.min(innerWidth / (x1 - x0 + 1), (innerHeight - 300) / (y1 - y0 + 1)) * 0.8));
+  nastavSledovani(false);
+  vystred((x0 + x1) / 2, (y0 + y1) / 2, m);
+}
+
+function nastavCil(c) {
+  if (!c) {
+    cil = null;
+    kcili.hidden = true;
+    trasaSvg.style.display = 'none';
+    return kresli();
+  }
+  const b = naPlan(c.p[0], c.p[1], P);
+  const u = nejblizsiUzel(uzly, c.p[0], c.p[1]);
+  cil = { nazev: c.n, x: b.x, y: b.y, uzel: u.index, odSite: u.metry, vysledek: odCile(uzly, u.index), body: [] };
+  // Odkazy do mapových aplikací nesou jen souřadnice cíle, start si aplikace vezme z telefonu.
+  el('domapy').href = `https://mapy.com/fnc/v1/route?mapset=outdoor&end=${c.p[1]},${c.p[0]}&routeType=foot_fast&navigate=true`;
+  el('dogoogle').href = `https://www.google.com/maps/dir/?api=1&destination=${c.p[0]},${c.p[1]}&travelmode=walking&dir_action=navigate`;
+  kcili.hidden = false;
+  kresliTrasu();
+  ukazCelouTrasu();
+}
+
+el('kam').addEventListener('click', async () => {
+  if (planChybi) return;
+  vyber.hidden = false;
+  if (!cile) { const p = document.createElement('p'); p.textContent = 'Načítám seznam cílů…'; seznam.replaceChildren(p); }
+  try {
+    await nactiNavigaci();
+    vypisCile();
+    hledat.focus();
+  } catch {
+    const p = document.createElement('p'); p.textContent = 'Seznam cílů se nepodařilo načíst. Zkontroluj připojení a zkus to znovu.';
+    seznam.replaceChildren(p);
+  }
+});
+hledat.addEventListener('input', () => { if (cile) vypisCile(); });
+el('zavrit').addEventListener('click', () => { vyber.hidden = true; });
+el('zrusit').addEventListener('click', () => nastavCil(null));
+seznam.addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  vyber.hidden = true;
+  nastavCil(cile[Number(b.dataset.i)]);
+});
 
 let hlidac = null;
 let spusteno = 0;        // kdy se sledování GPS naposled spustilo
@@ -248,6 +401,13 @@ if (!plan.naturalWidth) {
     novaPoloha(Number(q.get('lat')), Number(q.get('lon')), Number(q.get('presnost') || 8), q.has('smer') ? Number(q.get('smer')) : null);
   } else if (hlidac == null && !stav.classList.contains('chyba')) {
     napis('Ťukni na <strong>Kde jsem</strong> a povol přístup k poloze.');
+  }
+  if (q.has('cil')) {
+    // Cíl rovnou z adresy: index.html?cil=zirafa
+    await nactiNavigaci();
+    const co = bezDiakritiky(q.get('cil'));
+    const c = cile.find((x) => x.hledani.startsWith(co)) || cile.find((x) => x.hledani.includes(co));
+    if (c) nastavCil(c);
   }
 }
 window.zoo = { pohled, novaPoloha, P };
