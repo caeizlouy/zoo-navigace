@@ -46,6 +46,22 @@
   #seznam button { display: block; width: 100%; text-align: left; box-shadow: none; border-radius: 10px; padding: 12px 10px; min-height: 48px; font-weight: 500; }
   #seznam button small { display: block; color: #5f6670; font-weight: 400; }
   #seznam p { color: #5f6670; padding: 12px 10px; margin: 0; }
+  #znacky .uzavirka { position: absolute; width: 26px; height: 26px; margin: -13px 0 0 -13px; border-radius: 7px; background: #b3261e; color: #fff; font: 700 20px/26px system-ui, sans-serif; text-align: center; box-shadow: 0 1px 5px rgba(0, 0, 0, .5); pointer-events: none; }
+  #znacky .uzavirka.moje { background: #1b1f23; }
+  #uzavirkypanel { position: fixed; inset: 0; z-index: 10; background: #fff; display: flex; flex-direction: column; padding: calc(10px + env(safe-area-inset-top)) calc(14px + env(safe-area-inset-right)) env(safe-area-inset-bottom) calc(14px + env(safe-area-inset-left)); }
+  #uzavirkypanel[hidden] { display: none; }
+  #uzavirkypanel .radek { display: flex; align-items: center; justify-content: space-between; font-size: 20px; }
+  #uzavirkypanel button { box-shadow: none; background: #eceff2; min-height: 44px; padding: 10px 14px; }
+  #uzobsah { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+  #uzobsah h2 { font-size: 17px; margin: 18px 0 6px; }
+  #uzobsah p { margin: 4px 0; }
+  #uzobsah .pozn { color: #5f6670; font-size: 14px; }
+  #uzobsah .polozka { padding: 10px 0; }
+  #uzobsah .plati { color: #b3261e; font-weight: 600; }
+  #uzobsah .neplati { color: #5f6670; }
+  #uzobsah #pridatuz { background: var(--zelena); color: #fff; margin: 8px 0; }
+  #uzobsah .moje { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 0; }
+  #uzobsah a { display: inline-block; padding: 8px 0; color: #174ea6; font-weight: 600; }
   #zdroj { position: fixed; left: calc(10px + env(safe-area-inset-left)); bottom: calc(8px + env(safe-area-inset-bottom)); font-size: 11px; color: #444; background: rgba(255, 255, 255, .8); padding: 2px 6px; border-radius: 6px; max-width: 45vw; }
 </style>
 </head>
@@ -54,6 +70,7 @@
   <img id="plan" alt="Orientační plán Zoo Praha" draggable="false">
   <svg id="trasa" aria-hidden="true"><polyline stroke="#fff" stroke-width="9"/><polyline stroke="#1a73e8" stroke-width="5"/></svg>
   <div id="cilznacka"></div>
+  <div id="znacky"></div>
   <div id="presnost"></div>
   <div id="smer"></div>
   <div id="tecka"></div>
@@ -70,6 +87,7 @@
 <div id="ovladani">
   <button id="plus" aria-label="Přiblížit">+</button>
   <button id="minus" aria-label="Oddálit">−</button>
+  <button id="uzavirky">Uzavírky</button>
   <button id="kam">Najít cíl</button>
   <button id="kdejsem">Kde jsem</button>
 </div>
@@ -80,10 +98,14 @@
   </div>
   <div id="seznam"></div>
 </div>
+<div id="uzavirkypanel" hidden>
+  <div class="radek"><strong>Uzavírky</strong><button id="zavrituz" type="button">Zavřít</button></div>
+  <div id="uzobsah"></div>
+</div>
 <div id="zdroj">Neoficiální pomůcka · plán © Zoo Praha · souřadnice © přispěvatelé OpenStreetMap</div>
 
 <script type="module">
-import { naPlan, metruNaPixel, natoceniSeveru } from './src/geo.js';
+import { naPlan, zPlanu, naMetry, metruNaPixel, natoceniSeveru } from './src/geo.js';
 import { postavSit, nejblizsiUzel, odCile, trasaOd } from './src/trasa.js';
 
 const el = (id) => document.getElementById(id);
@@ -126,6 +148,7 @@ function kresli() {
   trasaSvg.style.transform = plan.style.transform;
   cilZnacka.style.display = cil ? 'block' : 'none';
   if (cil) { cilZnacka.style.left = pohled.x + cil.x * pohled.m + 'px'; cilZnacka.style.top = pohled.y + cil.y * pohled.m + 'px'; }
+  for (const z of znacky.children) { z.style.left = pohled.x + z.dataset.x * pohled.m + 'px'; z.style.top = pohled.y + z.dataset.y * pohled.m + 'px'; }
   if (!poloha) return;
   const sx = pohled.x + poloha.x * pohled.m, sy = pohled.y + poloha.y * pohled.m;
   tecka.style.display = 'block';
@@ -235,6 +258,7 @@ function nactiNavigaci() {
       }));
       uzly = postavSit(sit);
       for (const u of uzly) { const b = naPlan(u.lat, u.lon, P); u.x = b.x; u.y = b.y; }
+      prepocitejZakazane();
       cile = seznamCilu.map((c, i) => ({ ...c, i, hledani: bezDiakritiky(c.n) }));
     })();
     nacitani.catch(() => { nacitani = null; });
@@ -260,7 +284,7 @@ function kresliTrasu() {
   if (!cil) return;
   let body = [], text;
   if (poloha) {
-    const start = nejblizsiUzel(uzly, poloha.lat, poloha.lon);
+    const start = nejblizsiUzel(uzly, poloha.lat, poloha.lon, zakazane);
     const trasa = trasaOd(start.index, cil.vysledek);
     if (trasa.length) {
       const m = start.metry + cil.vysledek.metry[start.index] + cil.odSite;
@@ -290,7 +314,7 @@ function nastavCil(c) {
   }
   const b = naPlan(c.p[0], c.p[1], P);
   const u = nejblizsiUzel(uzly, c.p[0], c.p[1]);
-  cil = { nazev: c.n, lat: c.p[0], lon: c.p[1], x: b.x, y: b.y, uzel: u.index, odSite: u.metry, vysledek: odCile(uzly, u.index), body: [], cekaNaPolohu: true };
+  cil = { nazev: c.n, lat: c.p[0], lon: c.p[1], x: b.x, y: b.y, uzel: u.index, odSite: u.metry, vysledek: odCile(uzly, u.index, zakazane), body: [], cekaNaPolohu: true };
   // Google Maps dostanou jen cíl, start si vezmou z telefonu. Odkaz pro Mapy.cz skládá kresliTrasu.
   el('dogoogle').href = `https://www.google.com/maps/dir/?api=1&destination=${c.p[0]},${c.p[1]}&travelmode=walking&dir_action=navigate`;
   kcili.hidden = false;
@@ -301,6 +325,109 @@ function nastavCil(c) {
   vystred(cil.x, cil.y, Math.max(pohled.m, 0.6));
   if (!q.has('lat')) spustGps();
 }
+
+// ---------- uzavírky ----------
+// Dvojí zdroj: opis oznámení z webu zoo (data/uzavirky.json, jen k zobrazení)
+// a místa, která si návštěvník označí sám (v paměti telefonu; trasa se jim vyhne).
+const znacky = el('znacky'), uzPanel = el('uzavirkypanel'), uzObsah = el('uzobsah');
+const KLIC = 'zoo-navigace-uzavirky';
+const DOSAH = 12; // metrů kolem označeného místa, kudy trasa nepovede
+let oficialni = null;
+let moje = [];
+try { moje = JSON.parse(localStorage.getItem(KLIC) || '[]'); } catch { moje = []; }
+let zakazane = new Set();
+let oznacuji = false;
+
+const plati = (u, kdy = new Date()) => (!u.dny || u.dny.includes(kdy.getDay())) && (!u.mesice || u.mesice.includes(kdy.getMonth() + 1));
+function ulozMoje() { try { localStorage.setItem(KLIC, JSON.stringify(moje)); } catch { /* bez úložiště platí jen do zavření stránky */ } }
+
+function prepocitejZakazane() {
+  zakazane = new Set();
+  if (!uzly) return;
+  for (const m of moje) {
+    const b = naMetry(m.lat, m.lon);
+    uzly.forEach((u, i) => { if (Math.hypot(u.e - b.e, u.s - b.s) <= DOSAH) zakazane.add(i); });
+  }
+}
+
+function obnovUzavirky() {
+  prepocitejZakazane();
+  const body = [];
+  for (const u of oficialni?.polozky || []) if (u.p && plati(u)) body.push({ p: u.p, trida: 'zoo', n: u.n });
+  for (const m of moje) body.push({ p: [m.lat, m.lon], trida: 'moje', n: 'Moje uzavírka' });
+  znacky.replaceChildren(...body.map((b) => {
+    const d = document.createElement('div');
+    const xy = naPlan(b.p[0], b.p[1], P);
+    d.className = 'uzavirka ' + b.trida; d.textContent = '×'; d.title = b.n;
+    d.dataset.x = xy.x; d.dataset.y = xy.y;
+    return d;
+  }));
+  if (cil && uzly) { cil.vysledek = odCile(uzly, cil.uzel, zakazane); kresliTrasu(); }
+  kresli();
+}
+
+function vypisUzavirky() {
+  const h = (tag, text, trida) => { const e = document.createElement(tag); e.textContent = text; if (trida) e.className = trida; return e; };
+  const cast = [h('h2', 'Podle webu zoo')];
+  if (!oficialni) cast.push(h('p', 'Seznam uzavírek se nepodařilo načíst.', 'pozn'));
+  else {
+    const [r, m, d] = oficialni.precteno.split('-').map(Number);
+    cast.push(h('p', `Opsáno ${d}. ${m}. ${r} ze stránky zoo Otevírací doba. Tato stránka si web zoo sama číst neumí, pozdější změny tu nejsou. V plánku jsou červeně, trasu neovlivňují.`, 'pozn'));
+    for (const u of oficialni.polozky) {
+      const p = document.createElement('div'); p.className = 'polozka';
+      const dnes = u.podle || (plati(u) ? 'dnes platí' : 'dnes neplatí');
+      p.append(h('strong', u.n), h('span', ' · ' + dnes, plati(u) && !u.podle ? 'plati' : 'neplati'), h('p', '„' + u.t + '“'));
+      if (!u.p) p.append(h('p', 'Bez značky v plánku, web zoo neuvádí přesné místo.', 'pozn'));
+      cast.push(p);
+    }
+    const a = h('a', 'Otevřít stránku zoo'); a.href = oficialni.zdroj; a.target = '_blank'; a.rel = 'noopener';
+    cast.push(a);
+  }
+  cast.push(h('h2', 'Moje uzavírky'));
+  cast.push(h('p', `Místo, kudy se nedá projít, si označíš sám. Trasa se mu vyhne na ${DOSAH} m. Uloženo jen v tomto telefonu.`, 'pozn'));
+  const pridat = h('button', 'Označit uzavřené místo v plánku'); pridat.id = 'pridatuz'; pridat.type = 'button';
+  cast.push(pridat);
+  moje.forEach((m, i) => {
+    const radek = document.createElement('div'); radek.className = 'moje';
+    const kdy = new Date(m.cas).toLocaleString('cs-CZ', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' });
+    const smazat = h('button', 'Smazat'); smazat.type = 'button'; smazat.dataset.smazat = i;
+    radek.append(h('span', `Uzavírka ${i + 1} · označena ${kdy}`), smazat);
+    cast.push(radek);
+  });
+  uzObsah.replaceChildren(...cast);
+}
+
+fetch('data/uzavirky.json').then((o) => (o.ok ? o.json() : null)).then((d) => { oficialni = d; obnovUzavirky(); }).catch(() => {});
+
+el('uzavirky').addEventListener('click', () => { uzPanel.hidden = false; vypisUzavirky(); });
+el('zavrituz').addEventListener('click', () => { uzPanel.hidden = true; });
+uzObsah.addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  if (b.id === 'pridatuz') {
+    uzPanel.hidden = true;
+    oznacuji = true;
+    nastavSledovani(false);
+    napis('<strong>Ťukni v plánku</strong> na místo, kudy se nedá projít.');
+    nactiNavigaci().catch(() => {});
+  } else if (b.dataset.smazat != null) {
+    moje.splice(Number(b.dataset.smazat), 1);
+    ulozMoje(); obnovUzavirky(); vypisUzavirky();
+  }
+});
+
+// Ťuknutí do plánu v režimu označování přidá uzavírku.
+let tuk = null;
+okno.addEventListener('pointerdown', (e) => { tuk = prsty.size === 1 ? { x: e.clientX, y: e.clientY } : null; });
+okno.addEventListener('pointerup', (e) => {
+  if (!oznacuji || !tuk || Math.hypot(e.clientX - tuk.x, e.clientY - tuk.y) > 10) return;
+  oznacuji = false;
+  const g = zPlanu((e.clientX - pohled.x) / pohled.m, (e.clientY - pohled.y) / pohled.m, P);
+  moje.push({ lat: Number(g.lat.toFixed(6)), lon: Number(g.lon.toFixed(6)), cas: Date.now() });
+  ulozMoje();
+  napis('Uzavírka je označená, trasa se jí vyhne. Smažeš ji v seznamu <strong>Uzavírky</strong>.');
+  nactiNavigaci().then(obnovUzavirky, obnovUzavirky);
+});
 
 el('kam').addEventListener('click', async () => {
   if (planChybi) return;

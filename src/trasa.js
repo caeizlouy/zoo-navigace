@@ -41,11 +41,12 @@ export function postavSit(cary) {
   return uzly;
 }
 
-// Nejbližší uzel sítě k bodu. Vrací { index, metry }.
-export function nejblizsiUzel(uzly, lat, lon) {
+// Nejbližší uzel sítě k bodu. Vrací { index, metry }. Uzly v množině zakazane přeskočí.
+export function nejblizsiUzel(uzly, lat, lon, zakazane = null) {
   const m = naMetry(lat, lon);
   let index = -1, nej = Infinity;
   for (let i = 0; i < uzly.length; i++) {
+    if (zakazane && zakazane.has(i)) continue;
     const d = (uzly[i].e - m.e) ** 2 + (uzly[i].s - m.s) ** 2;
     if (d < nej) { nej = d; index = i; }
   }
@@ -54,7 +55,8 @@ export function nejblizsiUzel(uzly, lat, lon) {
 
 // Vzdálenosti po síti od cíle ke všem uzlům (Dijkstra s binární haldou).
 // Vrací { metry: Float64Array, dalsi: Int32Array }; dalsi[i] je uzel o krok blíž k cíli.
-export function odCile(uzly, cil) {
+// Přes uzly v množině zakazane trasa nevede.
+export function odCile(uzly, cil, zakazane = null) {
   const metry = new Float64Array(uzly.length).fill(Infinity);
   const dalsi = new Int32Array(uzly.length).fill(-1);
   const halda = [[0, cil]];
@@ -77,6 +79,7 @@ export function odCile(uzly, cil) {
     if (halda.length) { halda[0] = posledni; dolu(0); }
     if (d > metry[u]) continue;
     for (const [v, delka] of uzly[u].sousede) {
+      if (zakazane && zakazane.has(v)) continue;
       const nove = d + delka;
       if (nove < metry[v]) { metry[v] = nove; dalsi[v] = u; halda.push([nove, v]); nahoru(halda.length - 1); }
     }
